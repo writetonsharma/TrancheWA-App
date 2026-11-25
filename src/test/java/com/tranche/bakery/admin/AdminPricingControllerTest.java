@@ -14,6 +14,8 @@ import java.math.BigDecimal;
 
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
+import com.tranche.bakery.menu.MenuCategoryRepository;
+import com.tranche.bakery.menu.MenuItemRepository;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -22,6 +24,8 @@ class AdminPricingControllerTest {
     @Autowired AdminPricingController controller;
     @Autowired CustomerRepository customerRepository;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired MenuCategoryRepository menuCategoryRepository;
+    @Autowired MenuItemRepository menuItemRepository;
 
     @BeforeEach
     void clean() {
@@ -87,16 +91,44 @@ class AdminPricingControllerTest {
     }
 
     @Test
-    void syncPreset_skipsAllItemsFlatCustomers() {
+    void syncPreset_allItemsFlatCustomersGetOnlyFullPriceItems() {
         Customer c = new Customer();
         c.setPhone("919820000002");
         c.setName("Flat FnF");
         c.setPricingOverride(new BigDecimal("200")); // all-items flat rate, empty maps
         customerRepository.save(c);
+        Customer subscriberOnly = new Customer();
+        subscriberOnly.setPhone("919820000004");
+        subscriberOnly.setName("Subscriber FnF");
+        subscriberOnly.setSubscriptionEligible(true);
+        customerRepository.save(subscriberOnly);
 
         controller.syncPreset(false, new RedirectAttributesModelMap());
 
         Customer reloaded = customerRepository.findByPhone("919820000002").orElseThrow();
-        assertThat(reloaded.getItemPrices()).isEmpty(); // their flat already covers new products
+        assertThat(reloaded.getCategoryPrices()).isEmpty();
+        assertThat(reloaded.getItemPrices()).containsOnlyKeys(
+                "Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Alcohol-Free)",
+                "Orange & Cranberry Tea Cake", "Dark Chocolate Babka Loaf",
+                "Cranberry & White Chocolate Cookies", "Cranberry & Almond Biscotti");
+        assertThat(reloaded.getPricingOverride()).isEqualByComparingTo("200");
+        assertThat(customerRepository.findByPhone("919820000004").orElseThrow().hasActiveOverride()).isFalse();
+    }
+
+    @Test
+    void presetCoversEveryChristmasItemAtTenPercentOff() {
+        var ra = new RedirectAttributesModelMap();
+        controller.applyPreset("9820000005", "Xmas FnF", false, null, null, ra);
+
+        Customer c = customerRepository.findByPhone("919820000005").orElseThrow();
+        var christmas = menuCategoryRepository.findAllByActiveTrueOrderByDisplayOrderAsc().stream()
+                .filter(cat -> cat.getName().equals("Christmas Specials")).findFirst().orElseThrow();
+        var items = menuItemRepository.findAllByCategoryAndActiveTrueOrderByDisplayOrderAsc(christmas);
+        assertThat(items).hasSize(6);
+        for (var item : items) {
+            BigDecimal tenOff = item.getPrice().multiply(new BigDecimal("0.9"));
+            assertThat(c.specificUnitPriceFor(item.getName(), christmas.getName()))
+                    .as(item.getName()).isEqualByComparingTo(tenOff);
+        }
     }
 }

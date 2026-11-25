@@ -26,6 +26,15 @@ public class MenuCategory {
     @Column(name = "retail_visible", nullable = false)
     private boolean retailVisible = true;
 
+    // False for website-only categories (e.g. Christmas Specials): hidden from WhatsApp ordering.
+    @Column(name = "chat_orderable", nullable = false)
+    private boolean chatOrderable = true;
+
+    // False for full-price categories: excluded from percent-off offers, batch discounts
+    // and the all-items F&F rate (an item/category-specific F&F price still applies).
+    @Column(nullable = false)
+    private boolean discountable = true;
+
     @OneToMany(mappedBy = "category", fetch = FetchType.LAZY)
     private List<MenuItem> items;
 }

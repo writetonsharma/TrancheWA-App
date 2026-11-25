@@ -34,7 +34,10 @@ public class ShowLastOrderSuggestionAction implements FlowAction {
         }
 
         Order order = last.get();
-        List<OrderItem> items = orderItemRepository.findAllByOrderId(order.getId());
+        // Website-only items (e.g. Christmas Specials) can't be reordered here.
+        List<OrderItem> items = orderItemRepository.findAllByOrderId(order.getId()).stream()
+                .filter(i -> i.getMenuItem().getCategory().isChatOrderable())
+                .toList();
         if (items.isEmpty()) {
             ctx.setRedirectState("ORDER_SELECT_CATEGORY");
             return;

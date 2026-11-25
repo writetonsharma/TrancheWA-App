@@ -16,9 +16,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Controller
 @RequiredArgsConstructor
@@ -177,19 +179,30 @@ public class AdminPricingController {
     /**
      * Non-destructive back-fill: add any rate-card category/item prices that itemised F&F customers are
      * missing (e.g. a newly-added product). Existing custom prices are never overwritten. Customers on a
-     * single all-items flat rate are skipped — their flat already covers new products.
+     * single all-items flat rate only receive full-price-category entries — the flat never applies there.
      */
     @PostMapping("/sync-preset")
     public String syncPreset(@RequestParam(defaultValue = "false") boolean overwrite,
                              RedirectAttributes redirectAttributes) {
         Map<String, BigDecimal> presetCats = friendsFamilyPricing.categoryPrices();
         Map<String, BigDecimal> presetItems = friendsFamilyPricing.itemPrices();
+        Set<String> fullPriceCats = new HashSet<>();
+        Set<String> fullPriceItems = new HashSet<>();
+        for (MenuCategory cat : menuCategoryRepository.findAllByActiveTrueOrderByDisplayOrderAsc()) {
+            if (cat.isDiscountable()) continue;
+            fullPriceCats.add(cat.getName());
+            menuItemRepository.findAllByCategoryAndActiveTrueOrderByDisplayOrderAsc(cat)
+                    .forEach(item -> fullPriceItems.add(item.getName()));
+        }
         int customersUpdated = 0;
         int pricesChanged = 0;
         for (Customer c : customerRepository.findAllWithPricingOverride()) {
-            if (c.getCategoryPrices().isEmpty() && c.getItemPrices().isEmpty()) continue;
-            int changed = applyPreset(c.getCategoryPrices(), presetCats, overwrite)
-                    + applyPreset(c.getItemPrices(), presetItems, overwrite);
+            boolean itemised = !c.getCategoryPrices().isEmpty() || !c.getItemPrices().isEmpty();
+            if (!itemised && c.getPricingOverride() == null) continue;
+            int changed = applyPreset(c.getCategoryPrices(),
+                            itemised ? presetCats : onlyKeys(presetCats, fullPriceCats), overwrite)
+                    + applyPreset(c.getItemPrices(),
+                            itemised ? presetItems : onlyKeys(presetItems, fullPriceItems), overwrite);
             if (changed > 0) {
                 customerRepository.save(c);
                 customersUpdated++;
@@ -216,6 +229,12 @@ public class AdminPricingController {
             }
         }
         return changed;
+    }
+
+    private static Map<String, BigDecimal> onlyKeys(Map<String, BigDecimal> source, Set<String> keys) {
+        Map<String, BigDecimal> kept = new LinkedHashMap<>(source);
+        kept.keySet().retainAll(keys);
+        return kept;
     }
 
     private String describe(Customer customer) {

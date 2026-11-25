@@ -676,6 +676,46 @@ class StorefrontQuoteTest {
             assertMoney(basket.listSubtotal().subtract(basket.discountAmount()), "120");
             }
 
+    @Test
+    void fullPriceCategorySkipsPercentBatchAndAllItemsRateButKeepsSpecificRates() throws Exception {
+        launchOffers();
+        MenuCategory christmas = new MenuCategory();
+        christmas.setId(2L);
+        christmas.setName("Christmas Specials");
+        christmas.setDiscountable(false);
+        MenuItem plum = addItem(2L, "Plum cake", "950");
+        plum.setCategory(christmas);
+
+        var snapshot = service.shopping(mapper.readTree("{}"), null);
+        var plumPrice = snapshot.items().stream().filter(i -> i.id() == 2L).findFirst().orElseThrow();
+        assertMoney(plumPrice.unitPrice(), "950");
+        assertThat(plumPrice.priceLabel()).isNull();
+
+        LocalDate date = future(DayOfWeek.FRIDAY);
+        BatchDiscountBand band = new BatchDiscountBand();
+        band.setPercent(BigDecimal.TEN);
+        when(batches.bandFor(any())).thenReturn(band);
+        when(batches.discountableUnits(1L, bread.getPrice(), date, 2, null)).thenReturn(2L);
+        when(batches.discountableUnits(2L, plum.getPrice(), date, 1, null)).thenReturn(1L);
+        StorefrontDtos.Quote mixed = service.quote(mapper.readTree("{\"lines\":[{\"itemId\":1,\"quantity\":2},"
+                + "{\"itemId\":2,\"quantity\":1}],\"date\":\"" + date + "\"}"), null);
+        assertMoney(mixed.listSubtotal(), "1150");
+        assertMoney(mixed.discountAmount(), "40"); // 20% of the bread only
+        assertMoney(mixed.batchDiscountAmount(), "16"); // 10% of 2 discounted breads at 80
+        assertMoney(mixed.totalAmount(), "1094");
+
+        Customer family = customer();
+        family.setPricingOverride(new BigDecimal("95"));
+        StorefrontDtos.Quote plumOnly = service.quote(mapper.readTree(
+                "{\"lines\":[{\"itemId\":2,\"quantity\":1}]}"), family);
+        assertMoney(plumOnly.totalAmount(), "950");
+        assertThat(plumOnly.discountLabel()).isNull();
+        family.getCategoryPrices().put("Christmas Specials", new BigDecimal("800"));
+        plumOnly = service.quote(mapper.readTree("{\"lines\":[{\"itemId\":2,\"quantity\":1}]}"), family);
+        assertMoney(plumOnly.totalAmount(), "800");
+        assertThat(plumOnly.discountLabel()).isEqualTo("Special rate");
+    }
+
             private MockMvc mvcFor(StorefrontController target) {
         return MockMvcBuilders.standaloneSetup(target).setControllerAdvice(new StorefrontProblemAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper)).build();

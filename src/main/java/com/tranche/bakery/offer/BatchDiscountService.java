@@ -99,7 +99,7 @@ public class BatchDiscountService {
             LocalDate date = (LocalDate) r[1];
             long qty = ((Number) r[2]).longValue();
             MenuItem mi = items.get(itemId);
-            if (mi == null || !mi.isActive()) continue;
+            if (mi == null || !mi.isActive() || !mi.getCategory().isDiscountable()) continue;
             BatchDiscountBand band = bandFor(mi.getPrice());
             if (band == null || qty < band.getThresholdUnits()) continue;
             hotDates.computeIfAbsent(itemId, k -> new ArrayList<>()).add(date);

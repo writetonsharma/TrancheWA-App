@@ -52,6 +52,8 @@ public class CartPricingService {
     public Price price(List<Line> lines, Customer customer, LocalDate date, Long excludeOrderId) {
         BigDecimal listSubtotal = lines.stream().map(Line::subtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal discountableSubtotal = lines.stream().filter(CartPricingService::discountable)
+                .map(Line::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal overrideTotal = null;
         List<BigDecimal> overrideUnits = new ArrayList<>();
         boolean freeDeliveryFlag = false;
@@ -64,7 +66,9 @@ public class CartPricingService {
                     String name = item != null ? item.getName() : null;
                     String category = item != null && item.getCategory() != null
                             ? item.getCategory().getName() : null;
-                    BigDecimal unit = customer.unitPriceFor(name, category);
+                    BigDecimal unit = discountable(line)
+                            ? customer.unitPriceFor(name, category)
+                            : customer.specificUnitPriceFor(name, category);
                     BigDecimal charged = unit != null
                             ? unit.multiply(BigDecimal.valueOf(line.quantity())) : line.subtotal();
                     overrideTotal = overrideTotal.add(charged);
@@ -77,7 +81,7 @@ public class CartPricingService {
         }
 
         PromoResult promo = promotionEngine.evaluate(
-                new PromoContext(listSubtotal, overrideTotal, freeDeliveryFlag, completedOrders));
+                new PromoContext(listSubtotal, discountableSubtotal, overrideTotal, freeDeliveryFlag, completedOrders));
         boolean specialRateWon = overrideTotal != null && promo.itemsTotal().compareTo(overrideTotal) == 0
                 && "Special rate".equals(promo.discountLabel());
         List<BigDecimal> specialUnitPrices = specialRateWon
@@ -88,11 +92,13 @@ public class CartPricingService {
         BigDecimal batchDiscount = BigDecimal.ZERO;
         String batchLabel = null;
         boolean overrideActive = customer != null && customer.hasActiveOverride();
-        if (date != null && !overrideActive && listSubtotal.signum() > 0) {
-            BigDecimal discountedRatio = itemsTotal.divide(listSubtotal, 10, RoundingMode.HALF_UP);
+        if (date != null && !overrideActive && discountableSubtotal.signum() > 0) {
+            // Full-price lines pass through stage 1 untouched, so the ratio covers discountable lines only.
+            BigDecimal discountedRatio = itemsTotal.subtract(listSubtotal.subtract(discountableSubtotal))
+                    .divide(discountableSubtotal, 10, RoundingMode.HALF_UP);
             for (Line line : lines) {
                 int qty = line.quantity();
-                if (qty <= 0) continue;
+                if (qty <= 0 || !discountable(line)) continue;
                 // Band lookup intentionally uses the current menu price; the monetary basis
                 // remains the stored line subtotal, exactly as in OrderService before extraction.
                 BigDecimal price = line.item().getPrice();
@@ -126,5 +132,9 @@ public class CartPricingService {
         }
         return new Price(listSubtotal, promo.discountAmount(), promo.discountLabel(), batchDiscount,
                 batchLabel, fee, promo.giftLabel(), credit, gross.subtract(credit), specialUnitPrices);
+    }
+
+    private static boolean discountable(Line line) {
+        return line.item() == null || line.item().getCategory() == null || line.item().getCategory().isDiscountable();
     }
 }

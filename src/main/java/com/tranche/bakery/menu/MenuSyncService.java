@@ -43,6 +43,8 @@ public class MenuSyncService implements ApplicationRunner {
             category.setDisplayOrder(catJson.getDisplayOrder());
             category.setActive(true);
             category.setRetailVisible(catJson.isRetailVisible());
+            category.setChatOrderable(catJson.isChatOrderable());
+            category.setDiscountable(catJson.isDiscountable());
             categoryRepository.save(category);
             seenCategoryIds.add(category.getId());
 
@@ -102,6 +104,8 @@ public class MenuSyncService implements ApplicationRunner {
             private int displayOrder;
             // Absent means a normal customer-facing category.
             private boolean retailVisible = true;
+            private boolean chatOrderable = true;
+            private boolean discountable = true;
             private List<ItemJson> items;
         }
 

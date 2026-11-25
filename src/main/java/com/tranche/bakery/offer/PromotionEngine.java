@@ -35,6 +35,7 @@ public class PromotionEngine {
                 .toList();
 
         BigDecimal listSubtotal = ctx.listSubtotal() == null ? BigDecimal.ZERO : ctx.listSubtotal();
+        BigDecimal discountBase = ctx.discountableSubtotal() == null ? listSubtotal : ctx.discountableSubtotal();
         List<String> applied = new ArrayList<>();
 
         // --- Stage 1: DISCOUNT group (best percentage off) ---
@@ -44,7 +45,7 @@ public class PromotionEngine {
         for (Offer o : live) {
             if (o.getStackGroup() != OfferGroup.DISCOUNT || o.getKind() != OfferKind.PERCENT_OFF) continue;
             if (o.getPercent() == null) continue;
-            BigDecimal d = listSubtotal.multiply(o.getPercent())
+            BigDecimal d = discountBase.multiply(o.getPercent())
                     .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
             if (d.compareTo(bestDiscount) > 0
                     || (d.compareTo(bestDiscount) == 0 && o.getPriority() > bestPriority && d.signum() > 0)) {

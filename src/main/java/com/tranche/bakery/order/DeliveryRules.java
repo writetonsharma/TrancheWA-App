@@ -67,11 +67,11 @@ public class DeliveryRules {
 
     public record CartFlags(boolean hasBagel, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily) {}
 
-    /** Focaccia and the sweet rolls (cinnamon, babka, cardamom) deliver on weekends only. */
+    /** Focaccia and the sweet rolls (cinnamon, babka, cardamom) deliver on weekends only; the Christmas babka loaf does not. */
     private static boolean isWeekendOnly(String lowerName) {
         return lowerName.contains("focaccia")
                 || lowerName.contains("cinnamon")
-                || lowerName.contains("babka")
+                || (lowerName.contains("babka") && !lowerName.contains("babka loaf"))
                 || lowerName.contains("cardamom");
     }
 

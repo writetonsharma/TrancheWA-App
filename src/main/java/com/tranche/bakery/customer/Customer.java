@@ -123,6 +123,13 @@ public class Customer {
     // item's normal list price. Precedence: item price → category price → all-items override.
     public BigDecimal unitPriceFor(String itemName, String categoryName) {
         if (!hasActiveOverride()) return null;
+        BigDecimal specific = specificUnitPriceFor(itemName, categoryName);
+        return specific != null ? specific : pricingOverride;
+    }
+
+    // As unitPriceFor, minus the all-items fallback: used for full-price categories.
+    public BigDecimal specificUnitPriceFor(String itemName, String categoryName) {
+        if (!hasActiveOverride()) return null;
         if (itemName != null && itemPrices != null) {
             BigDecimal itemPrice = itemPrices.get(itemName);
             if (itemPrice != null) return itemPrice;
@@ -131,6 +138,6 @@ public class Customer {
             BigDecimal categoryPrice = categoryPrices.get(categoryName);
             if (categoryPrice != null) return categoryPrice;
         }
-        return pricingOverride;
+        return null;
     }
 }

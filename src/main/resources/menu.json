@@ -197,8 +197,61 @@
       ]
     },
     {
-      "name": "Gift Hampers",
+      "name": "Christmas Specials",
       "displayOrder": 6,
+      "chatOrderable": false,
+      "discountable": false,
+      "items": [
+        {
+          "name": "Christmas Plum Cake (Rum-Soaked)",
+          "price": 950.0,
+          "displayOrder": 1,
+          "description": "Whole cake \u00b7 eggless, rum-soaked fruit \u00b7 contains alcohol",
+          "listTitle": "Plum Cake (Rum)"
+        },
+        {
+          "name": "Christmas Plum Cake (Alcohol-Free)",
+          "price": 850.0,
+          "displayOrder": 2,
+          "description": "Whole cake \u00b7 eggless, orange-soaked fruit",
+          "listTitle": "Plum Cake (No Alcohol)"
+        },
+        {
+          "name": "Orange & Cranberry Tea Cake",
+          "price": 550.0,
+          "displayOrder": 3,
+          "description": "Whole cake \u00b7 eggless, orange zest & cranberry",
+          "listTitle": "Orange Cranberry Cake",
+          "weightLabel": "375 g"
+        },
+        {
+          "name": "Dark Chocolate Babka Loaf",
+          "price": 490.0,
+          "displayOrder": 4,
+          "description": "Small twisted loaf \u00b7 eggless, dark couverture",
+          "listTitle": "Choc Babka Loaf"
+        },
+        {
+          "name": "Cranberry & White Chocolate Cookies",
+          "price": 350.0,
+          "displayOrder": 5,
+          "description": "Pack of 5 \u00b7 eggless, soft centre",
+          "listTitle": "Cranberry Cookies",
+          "weightLabel": "5 \u00d7 55 g"
+        },
+        {
+          "name": "Cranberry & Almond Biscotti",
+          "price": 250.0,
+          "displayOrder": 6,
+          "description": "Pack of 6 \u00b7 eggless, twice-baked",
+          "listTitle": "Cranberry Biscotti",
+          "weightLabel": "6 pieces"
+        }
+      ]
+    },
+    {
+      "name": "Gift Hampers",
+      "displayOrder": 7,
       "retailVisible": false,
       "items": [
         {

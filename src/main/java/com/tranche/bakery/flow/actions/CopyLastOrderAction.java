@@ -35,7 +35,9 @@ public class CopyLastOrderAction implements FlowAction {
             return;
         }
 
-        List<OrderItem> items = orderItemRepository.findAllByOrderId(last.get().getId());
+        List<OrderItem> items = orderItemRepository.findAllByOrderId(last.get().getId()).stream()
+                .filter(i -> i.getMenuItem().getCategory().isChatOrderable())
+                .toList();
         if (items.isEmpty()) {
             ctx.setRedirectState("ORDER_SELECT_CATEGORY");
             return;
