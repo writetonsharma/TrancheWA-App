@@ -346,7 +346,7 @@ public class OrderService {
         if (order.getDeliveryCharge() != null && order.getDeliveryCharge().compareTo(BigDecimal.ZERO) > 0) {
             sb.append(String.format("• Delivery — ₹%.0f\n", order.getDeliveryCharge()));
         } else if (order.getFulfillmentType() == FulfillmentType.DELIVERY) {
-            sb.append("• Delivery — _Free_ ✨\n");
+            sb.append("• Delivery — _Free on this order_ ✨\n");
         }
 
         if (order.getGiftLabel() != null && !order.getGiftLabel().isBlank()) {

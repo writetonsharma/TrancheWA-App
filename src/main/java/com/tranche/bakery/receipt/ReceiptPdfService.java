@@ -301,7 +301,7 @@ public class ReceiptPdfService {
             if (positive(order.getDeliveryCharge()))
                 totalRow(tot, "Delivery", money(order.getDeliveryCharge()), false);
             else
-                totalRow(tot, "Delivery", "Free", false);
+                totalRow(tot, "Delivery (free on this order)", "FREE", false);
         }
         if (notBlank(order.getGiftLabel())) {
             totalRow(tot, order.getGiftLabel(), "Free gift", false);
@@ -315,8 +315,11 @@ public class ReceiptPdfService {
         BigDecimal savings = commercial
                 ? commercialSavings
                 : nz(order.getDiscountAmount()).add(nz(order.getBatchDiscountAmount()));
+        boolean deliveryWaived = !commercial && order.getFulfillmentType() == FulfillmentType.DELIVERY
+                && !positive(order.getDeliveryCharge());
         if (savings.signum() > 0) {
-            Paragraph saved = new Paragraph("You saved " + money(savings) + " on this order.",
+            Paragraph saved = new Paragraph("You saved " + money(savings) + " on this order"
+                    + (deliveryWaived ? ", plus free delivery." : "."),
                     FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10.5f, PAID));
             saved.setSpacingBefore(6f);
             doc.add(saved);
