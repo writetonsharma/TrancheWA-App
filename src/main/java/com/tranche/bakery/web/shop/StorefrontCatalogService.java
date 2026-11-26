@@ -99,6 +99,14 @@ public class StorefrontCatalogService {
     // transaction. It performs no writes and must not poison that transaction.
     @Transactional(readOnly = true, noRollbackFor = StorefrontProblemException.class)
     public StorefrontDtos.Quote quote(JsonNode body, Customer customer) {
+        return quote(body, customer, null).quote();
+    }
+
+    /** promoCode is the code that won on price, or null when the customer's normal price was lower. */
+    public record CodeQuote(StorefrontDtos.Quote quote, String promoCode) {}
+
+    @Transactional(readOnly = true, noRollbackFor = StorefrontProblemException.class)
+    public CodeQuote quote(JsonNode body, Customer customer, CartPricingService.CodeDiscount code) {
         requireFields(body, Set.of("lines", "date"));
         JsonNode requestedLines = body.get("lines");
         if (requestedLines == null || !requestedLines.isArray()) {
@@ -158,7 +166,7 @@ public class StorefrontCatalogService {
             itemCount += quantity;
         }
         CartPricingService.Price price = pricingLines.isEmpty() ? CartPricingService.Price.empty()
-                : pricingService.price(pricingLines, customer, date, null);
+                : pricingService.price(pricingLines, customer, date, null, code);
         List<StorefrontDtos.QuoteLine> lines = new ArrayList<>();
         for (int i = 0; i < pricingLines.size(); i++) {
             CartPricingService.Line line = pricingLines.get(i);
@@ -174,10 +182,10 @@ public class StorefrontCatalogService {
                 new DeliveryRules.CartFlags(false, false, itemCount, friendsAndFamily))) {
             problems.add(new StorefrontDtos.Problem("FULLY_BOOKED", "This delivery date is fully booked."));
         }
-        return new StorefrontDtos.Quote(List.copyOf(lines), price.listSubtotal(), price.discountAmount(),
+        return new CodeQuote(new StorefrontDtos.Quote(List.copyOf(lines), price.listSubtotal(), price.discountAmount(),
                 price.discountLabel(), price.batchDiscountAmount(), price.batchDiscountLabel(),
                 price.deliveryCharge(), price.giftLabel(), price.creditApplied(), price.totalAmount(),
-                itemCount, date, problems.isEmpty(), List.copyOf(problems));
+                itemCount, date, problems.isEmpty(), List.copyOf(problems)), price.promoCode());
     }
 
     private static boolean isActive(MenuItem item) {

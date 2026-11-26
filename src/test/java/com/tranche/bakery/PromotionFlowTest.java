@@ -26,6 +26,13 @@ class PromotionFlowTest extends FlowScenarioBase {
 
     @Autowired private OrderService orderService;
     @Autowired private OfferRepository offerRepository;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    /** formatSummary walks lazy associations, so render it inside a transaction. */
+    private String summary(Order order) {
+        return transactions.execute(s -> orderService.formatSummary(
+                orderRepository.findById(order.getId()).orElseThrow()));
+    }
 
     private static final BigDecimal DELIVERY_FEE = new BigDecimal("50");
 
@@ -108,11 +115,14 @@ class PromotionFlowTest extends FlowScenarioBase {
         assertThat(order.getGiftLabel()).isNotBlank();
         assertThat(order.getDeliveryCharge()).isEqualByComparingTo(DELIVERY_FEE);
         assertThat(order.getTotalAmount()).isEqualByComparingTo(discounted.add(DELIVERY_FEE));
+        assertThat(summary(order))
+                .contains("One perk per order: a free roll from \u20B9" + giftThreshold()
+                        + ", or free delivery from \u20B9" + deliveryThreshold() + " instead of the roll.");
     }
 
-    // 3. Discounted subtotal at or above the delivery threshold: gift AND free delivery stack.
+    // 3. Discounted subtotal at or above the delivery threshold: free delivery REPLACES the gift.
     @Test
-    void highThreshold_giftAndFreeDelivery() {
+    void highThreshold_freeDeliveryReplacesGift() {
         int[] pick = itemAndQtyForDiscountedAtLeast(deliveryThreshold());
         MenuItem item = itemRepository.findById((long) pick[0]).orElseThrow();
         int qty = pick[1];
@@ -122,9 +132,42 @@ class PromotionFlowTest extends FlowScenarioBase {
         BigDecimal discounted = subtotal.subtract(expectedDiscount(subtotal));
         assertThat(discounted).isGreaterThanOrEqualTo(BigDecimal.valueOf(deliveryThreshold()));
 
-        assertThat(order.getGiftLabel()).isNotBlank();
+        assertThat(order.getGiftLabel()).isNull();
         assertThat(order.getDeliveryCharge()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(order.getTotalAmount()).isEqualByComparingTo(discounted);
+        assertThat(summary(order))
+                .contains("Free delivery replaces the free roll on this order (one perk per order).");
+    }
+
+    // 3b. A customer with their own free delivery gains nothing from the delivery offer, so keeps the gift.
+    @Test
+    void customerFreeDelivery_keepsGiftOverDeliveryThreshold() {
+        customer.setFreeDelivery(true);
+        customer = customerRepository.save(customer);
+
+        int[] pick = itemAndQtyForDiscountedAtLeast(deliveryThreshold());
+        MenuItem item = itemRepository.findById((long) pick[0]).orElseThrow();
+        Order order = draftWith(item, pick[1]);
+
+        assertThat(order.getGiftLabel()).isNotBlank();
+        assertThat(order.getDeliveryCharge()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(summary(order)).doesNotContain("one perk per order")
+                .doesNotContain("One perk per order");
+    }
+
+    // 3c. Delivery offer paused: the gift applies again above the delivery threshold.
+    @Test
+    void inactiveDeliveryOffer_giftReturns() {
+        Offer delivery = offerRepository.findByCode("free-delivery-550").orElseThrow();
+        delivery.setActive(false);
+        offerRepository.save(delivery);
+
+        int[] pick = itemAndQtyForDiscountedAtLeast(deliveryThreshold());
+        MenuItem item = itemRepository.findById((long) pick[0]).orElseThrow();
+        Order order = draftWith(item, pick[1]);
+
+        assertThat(order.getGiftLabel()).isNotBlank();
+        assertThat(order.getDeliveryCharge()).isEqualByComparingTo(DELIVERY_FEE);
     }
 
     // 4. Deactivated gift offer: no gift even above its threshold.

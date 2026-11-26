@@ -113,6 +113,50 @@ class ReceiptPdfServiceTest {
     }
 
     @Test
+    void retailReceiptExplainsWhichPerkApplied() throws Exception {
+        Customer c = new Customer();
+        c.setPhone("919999999999");
+        MenuItem loaf = item("Multi-Seed Loaf", "650");
+
+        Order gift = new Order();
+        gift.setId(8L);
+        gift.setCustomer(c);
+        gift.setFulfillmentType(FulfillmentType.DELIVERY);
+        gift.setDeliveryCharge(new BigDecimal("65"));
+        gift.setGiftLabel("Free roll");
+        gift.setTotalAmount(new BigDecimal("715"));
+        when(itemRepo.findAllByOrderId(8L)).thenReturn(List.of(line(gift, loaf, 1, "650")));
+        assertThat(text(new ReceiptPdfService(props(), itemRepo).build(gift)))
+                .contains("Larger orders get free delivery instead");
+
+        Order delivery = new Order();
+        delivery.setId(9L);
+        delivery.setCustomer(c);
+        delivery.setFulfillmentType(FulfillmentType.DELIVERY);
+        delivery.setDeliveryCharge(BigDecimal.ZERO);
+        delivery.setTotalAmount(new BigDecimal("900"));
+        when(itemRepo.findAllByOrderId(9L)).thenReturn(List.of(line(delivery, item("Focaccia", "900"), 1, "900")));
+        assertThat(text(new ReceiptPdfService(props(), itemRepo).build(delivery)))
+                .contains("in place of the free roll");
+
+        c.setFreeDelivery(true); // their own free delivery: no perk note
+        assertThat(text(new ReceiptPdfService(props(), itemRepo).build(delivery)))
+                .doesNotContain("free roll");
+    }
+
+    private static String text(byte[] pdf) throws Exception {
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(pdf);
+        try {
+            StringBuilder sb = new StringBuilder();
+            com.lowagie.text.pdf.parser.PdfTextExtractor ex = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader);
+            for (int p = 1; p <= reader.getNumberOfPages(); p++) sb.append(ex.getTextFromPage(p)).append('\n');
+            return sb.toString();
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
     void buildsValidPdfForSubscription() {
         Customer c = new Customer();
         c.setName("Aarav Sharma");

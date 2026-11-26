@@ -34,15 +34,24 @@ public class CartPricingService {
     /** Subtotal is the caller's list-price snapshot, NOT a recalculation at today's menu price. */
     public record Line(MenuItem item, int quantity, BigDecimal subtotal) {}
 
+    /** A website promo code: percent off the selling price of discountable lines. */
+    public record CodeDiscount(String code, BigDecimal percent) {}
+
+    /** promoCode is set only when a CodeDiscount beat the customer's normal price. */
     public record Price(BigDecimal listSubtotal, BigDecimal discountAmount, String discountLabel,
                         BigDecimal batchDiscountAmount, String batchDiscountLabel,
                         BigDecimal deliveryCharge, String giftLabel, BigDecimal creditApplied,
-                        BigDecimal totalAmount, List<BigDecimal> specialUnitPrices) {
+                        BigDecimal totalAmount, List<BigDecimal> specialUnitPrices, String promoCode) {
         /** Website empty baskets incur no fee/perks; legacy empty-order behaviour is unchanged. */
         public static Price empty() {
             return new Price(BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.ZERO, null,
-                    BigDecimal.ZERO, null, BigDecimal.ZERO, BigDecimal.ZERO, List.of());
+                    BigDecimal.ZERO, null, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         }
+    }
+
+    /** Customer-facing one-perk-per-order line (roll vs free delivery), or null when not both live. */
+    public String perkNote() {
+        return promotionEngine.perkNote();
     }
 
     /**
@@ -50,6 +59,11 @@ public class CartPricingService {
      * its existing demand from batch calculations; a website preview passes null.
      */
     public Price price(List<Line> lines, Customer customer, LocalDate date, Long excludeOrderId) {
+        return price(lines, customer, date, excludeOrderId, null);
+    }
+
+    /** A code never stacks: the customer pays the lower of their normal price and the code price. */
+    public Price price(List<Line> lines, Customer customer, LocalDate date, Long excludeOrderId, CodeDiscount code) {
         BigDecimal listSubtotal = lines.stream().map(Line::subtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal discountableSubtotal = lines.stream().filter(CartPricingService::discountable)
@@ -84,6 +98,8 @@ public class CartPricingService {
                 new PromoContext(listSubtotal, discountableSubtotal, overrideTotal, freeDeliveryFlag, completedOrders));
         boolean specialRateWon = overrideTotal != null && promo.itemsTotal().compareTo(overrideTotal) == 0
                 && "Special rate".equals(promo.discountLabel());
+        BigDecimal discountAmount = promo.discountAmount();
+        String discountLabel = promo.discountLabel();
         List<BigDecimal> specialUnitPrices = specialRateWon
                 ? Collections.unmodifiableList(overrideUnits)
                 : Collections.nCopies(lines.size(), null);
@@ -124,14 +140,34 @@ public class CartPricingService {
             batchLabel = null;
         }
 
+        String giftLabel = promo.giftLabel();
+        String appliedCode = null;
+        if (code != null && discountableSubtotal.signum() > 0) {
+            BigDecimal codeDiscount = discountableSubtotal.multiply(code.percent())
+                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+            BigDecimal codeItemsTotal = listSubtotal.subtract(codeDiscount);
+            if (codeItemsTotal.compareTo(itemsTotal) < 0) {
+                itemsTotal = codeItemsTotal;
+                discountAmount = codeDiscount;
+                discountLabel = code.code() + " (" + code.percent().stripTrailingZeros().toPlainString() + "% off)";
+                batchDiscount = BigDecimal.ZERO;
+                batchLabel = null;
+                specialUnitPrices = Collections.nCopies(lines.size(), null);
+                appliedCode = code.code();
+                PromotionEngine.Perks perks = promotionEngine.perks(itemsTotal, freeDeliveryFlag, overrideTotal != null);
+                fee = perks.freeDelivery() ? BigDecimal.ZERO : deliveryCharge;
+                giftLabel = perks.giftLabel();
+            }
+        }
+
         BigDecimal gross = itemsTotal.add(fee);
         BigDecimal credit = BigDecimal.ZERO;
         if (customer != null && customer.getCreditBalance() != null
                 && customer.getCreditBalance().signum() > 0 && gross.signum() > 0) {
             credit = customer.getCreditBalance().min(gross);
         }
-        return new Price(listSubtotal, promo.discountAmount(), promo.discountLabel(), batchDiscount,
-                batchLabel, fee, promo.giftLabel(), credit, gross.subtract(credit), specialUnitPrices);
+        return new Price(listSubtotal, discountAmount, discountLabel, batchDiscount,
+                batchLabel, fee, giftLabel, credit, gross.subtract(credit), specialUnitPrices, appliedCode);
     }
 
     private static boolean discountable(Line line) {

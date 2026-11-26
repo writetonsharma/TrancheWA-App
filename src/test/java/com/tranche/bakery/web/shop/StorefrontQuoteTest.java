@@ -131,7 +131,8 @@ class StorefrontQuoteTest {
         assertMoney(quote.totalAmount(), total);
         assertMoney(quote.discountAmount(), discount);
         assertMoney(quote.deliveryCharge(), fee);
-        assertThat(quote.giftLabel()).isEqualTo(quantity >= 6 ? "Complimentary roll" : null);
+        // 6 clears the gift; 7 clears free delivery, which replaces the gift.
+        assertThat(quote.giftLabel()).isEqualTo(quantity == 6 ? "Complimentary roll" : null);
         assertThat(quote.valid()).isTrue();
         assertMatchesOrder(quote, null, quantity);
     }
@@ -196,10 +197,10 @@ class StorefrontQuoteTest {
         Customer customer = customer();
         customer.setPricingOverride(BigDecimal.ONE);
         customer.setOverrideExpiresAt(LocalDateTime.now().minusDays(1));
-        StorefrontDtos.Quote quote = quote(7, customer, future(DayOfWeek.FRIDAY));
-        assertMoney(quote.totalAmount(), "560");
+        StorefrontDtos.Quote quote = quote(6, customer, future(DayOfWeek.FRIDAY));
+        assertMoney(quote.totalAmount(), "545");
         assertThat(quote.giftLabel()).isEqualTo("Complimentary roll");
-        assertMatchesOrder(quote, customer, 7);
+        assertMatchesOrder(quote, customer, 6);
     }
 
     @ParameterizedTest
@@ -230,7 +231,7 @@ class StorefrontQuoteTest {
         assertMoney(quote.batchDiscountAmount(), "16");
         assertMoney(quote.totalAmount(), "544");
         assertMoney(quote.deliveryCharge(), "0");
-        assertThat(quote.giftLabel()).isEqualTo("Complimentary roll");
+        assertThat(quote.giftLabel()).isNull(); // free delivery (560 before batch) replaces the gift
         assertMatchesOrder(quote, null, 7);
         verify(batches).discountableUnits(1L, bread.getPrice(), date, 7, 77L);
     }

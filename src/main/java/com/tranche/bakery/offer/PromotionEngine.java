@@ -19,7 +19,8 @@ import lombok.RequiredArgsConstructor;
  *   2. DELIVERY group  -> threshold evaluated against the DISCOUNTED subtotal.
  *   3. GIFT group      -> threshold evaluated against the DISCOUNTED subtotal.
  *
- * Within each group only one offer wins (best-for-customer); groups stack. Adding,
+ * Within each group only one offer wins (best-for-customer). Discount stacks with one perk:
+ * a free-delivery offer REPLACES the gift (step-up), so an order never gets both. Adding,
  * rotating or pausing an offer is data-only via the admin Offers page.
  */
 @Component
@@ -28,11 +29,40 @@ public class PromotionEngine {
 
     private final OfferRepository offerRepository;
 
-    public PromoResult evaluate(PromoContext ctx) {
+    public record Perks(boolean freeDelivery, String deliveryLabel, String giftLabel) {}
+
+    private List<Offer> liveOffers() {
         LocalDateTime now = LocalDateTime.now();
-        List<Offer> live = offerRepository.findAllByOrderByDisplayOrderAsc().stream()
+        return offerRepository.findAllByOrderByDisplayOrderAsc().stream()
                 .filter(o -> o.isLiveAt(now))
                 .toList();
+    }
+
+    /** Stages 2-3 alone, for an items total priced outside the engine (a promo code). */
+    public Perks perks(BigDecimal itemsTotal, boolean customerFreeDelivery, boolean overrideActive) {
+        return perks(liveOffers(), itemsTotal, customerFreeDelivery, overrideActive);
+    }
+
+    /** Customer-facing line explaining the one-perk rule, or null unless both perks are live as a step-up. */
+    public String perkNote() {
+        BigDecimal giftOver = null;
+        BigDecimal deliveryOver = null;
+        for (Offer o : liveOffers()) {
+            BigDecimal t = o.getThresholdAmount();
+            if (t == null) continue;
+            if (o.getStackGroup() == OfferGroup.GIFT && o.getKind() == OfferKind.FREE_ITEM_OVER
+                    && (giftOver == null || t.compareTo(giftOver) < 0)) giftOver = t;
+            if (o.getStackGroup() == OfferGroup.DELIVERY && o.getKind() == OfferKind.FREE_DELIVERY_OVER
+                    && (deliveryOver == null || t.compareTo(deliveryOver) < 0)) deliveryOver = t;
+        }
+        if (giftOver == null || deliveryOver == null || giftOver.compareTo(deliveryOver) >= 0) return null;
+        return "One perk per order: a free roll from \u20B9" + giftOver.stripTrailingZeros().toPlainString()
+                + ", or free delivery from \u20B9" + deliveryOver.stripTrailingZeros().toPlainString()
+                + " instead of the roll.";
+    }
+
+    public PromoResult evaluate(PromoContext ctx) {
+        List<Offer> live = liveOffers();
 
         BigDecimal listSubtotal = ctx.listSubtotal() == null ? BigDecimal.ZERO : ctx.listSubtotal();
         BigDecimal discountBase = ctx.discountableSubtotal() == null ? listSubtotal : ctx.discountableSubtotal();
@@ -67,16 +97,26 @@ public class PromotionEngine {
         BigDecimal discountAmount = listSubtotal.subtract(itemsTotal);
         if (discountLabel != null && discountAmount.signum() > 0) applied.add(discountLabel);
 
+        Perks perks = perks(live, itemsTotal, ctx.customerFreeDelivery(), ctx.overrideTotal() != null);
+        if (perks.deliveryLabel() != null) applied.add(perks.deliveryLabel());
+        if (perks.giftLabel() != null) applied.add(perks.giftLabel());
+
+        return new PromoResult(itemsTotal, discountAmount, discountLabel,
+                perks.freeDelivery(), perks.deliveryLabel(), perks.giftLabel(), applied);
+    }
+
+    private static Perks perks(List<Offer> live, BigDecimal itemsTotal, boolean customerFreeDelivery,
+                               boolean overrideActive) {
         // --- Stage 2: DELIVERY group (threshold on discounted subtotal) ---
-        boolean freeDelivery = ctx.customerFreeDelivery();
+        boolean freeDelivery = customerFreeDelivery;
         String deliveryLabel = null;
-        for (Offer o : live) {
+        // A customer who already has free delivery gains nothing from the offer, so they keep the gift.
+        for (Offer o : customerFreeDelivery ? List.<Offer>of() : live) {
             if (o.getStackGroup() != OfferGroup.DELIVERY || o.getKind() != OfferKind.FREE_DELIVERY_OVER) continue;
             if (o.getThresholdAmount() == null) continue;
             if (itemsTotal.compareTo(o.getThresholdAmount()) >= 0) {
                 freeDelivery = true;
                 deliveryLabel = o.getLabel();
-                applied.add(o.getLabel());
                 break; // one delivery perk is enough
             }
         }
@@ -84,7 +124,7 @@ public class PromotionEngine {
         // --- Stage 3: GIFT group (threshold on discounted subtotal) ---
         // Customers on a bespoke F&F rate already get their discount, so they don't also get the gift.
         String giftLabel = null;
-        if (ctx.overrideTotal() == null) {
+        if (!overrideActive && deliveryLabel == null) {
             int giftPriority = Integer.MIN_VALUE;
             for (Offer o : live) {
                 if (o.getStackGroup() != OfferGroup.GIFT || o.getKind() != OfferKind.FREE_ITEM_OVER) continue;
@@ -96,9 +136,6 @@ public class PromotionEngine {
                 }
             }
         }
-        if (giftLabel != null) applied.add(giftLabel);
-
-        return new PromoResult(itemsTotal, discountAmount, discountLabel,
-                freeDelivery, deliveryLabel, giftLabel, applied);
+        return new Perks(freeDelivery, deliveryLabel, giftLabel);
     }
 }

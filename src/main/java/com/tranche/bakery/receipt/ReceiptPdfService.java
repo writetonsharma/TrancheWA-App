@@ -321,6 +321,24 @@ public class ReceiptPdfService {
             saved.setSpacingBefore(6f);
             doc.add(saved);
         }
+
+        // Retail one-perk rule: the free roll and offer free delivery never both apply.
+        boolean perkRule = !commercial && !override && order.getFulfillmentType() == FulfillmentType.DELIVERY
+                && (c == null || !c.isFreeDelivery());
+        if (perkRule) {
+            boolean gift = notBlank(order.getGiftLabel());
+            boolean freeDelivery = !positive(order.getDeliveryCharge());
+            String note = gift && !freeDelivery
+                    ? "Free roll applied on this order. Larger orders get free delivery instead (one perk per order)."
+                    : !gift && freeDelivery
+                    ? "Free delivery applied on this order, in place of the free roll (one perk per order)."
+                    : null;
+            if (note != null) {
+                Paragraph p = new Paragraph(note, FontFactory.getFont(FontFactory.HELVETICA, 9f, MUTED));
+                p.setSpacingBefore(4f);
+                doc.add(p);
+            }
+        }
     }
 
     private void subscriptionTitleRow(Document doc, String receiptNo) {

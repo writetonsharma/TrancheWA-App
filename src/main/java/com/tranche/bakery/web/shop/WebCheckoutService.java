@@ -4,7 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tranche.bakery.customer.Customer;
+import com.tranche.bakery.offer.PromoCode;
+import com.tranche.bakery.offer.PromoCodeRepository;
 import com.tranche.bakery.order.CapacityLock;
+import com.tranche.bakery.order.CartPricingService;
 import com.tranche.bakery.order.OrderNumberGenerator;
 import com.tranche.bakery.payment.RazorpayService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +20,7 @@ import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -41,6 +45,8 @@ public class WebCheckoutService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final WebCartService carts;
+    private final StorefrontCatalogService catalog;
+    private final PromoCodeRepository promoCodes;
     private final CapacityLock capacity;
     private final RazorpayService razorpay;
     private final OrderNumberGenerator numbers;
@@ -50,15 +56,20 @@ public class WebCheckoutService {
     private final int cutoffHour;
 
     public WebCheckoutService(JdbcTemplate jdbc, ObjectMapper mapper, WebCartService carts,
+            StorefrontCatalogService catalog, PromoCodeRepository promoCodes,
             CapacityLock capacity, RazorpayService razorpay, OrderNumberGenerator numbers,
             Clock webAuthClock, PlatformTransactionManager transactionManager,
             @Value("${bakery.order.cutoff-hour:17}") int cutoffHour) {
-        this.jdbc = jdbc; this.mapper = mapper; this.carts = carts; this.capacity = capacity;
+        this.jdbc = jdbc; this.mapper = mapper; this.carts = carts; this.catalog = catalog;
+        this.promoCodes = promoCodes; this.capacity = capacity;
         this.razorpay = razorpay; this.numbers = numbers; this.clock = webAuthClock;
         this.tx = new TransactionTemplate(Objects.requireNonNull(transactionManager)); this.cutoffHour = cutoffHour;
     }
 
-    public record Prepared(long cartVersion, StorefrontDtos.Quote quote, String quoteToken, Instant expiresAt) { }
+    /** status: APPLIED, NOT_BETTER (customer's own price is already lower) or INVALID. */
+    public record Promo(String code, String status) { }
+    public record Prepared(long cartVersion, StorefrontDtos.Quote quote, String quoteToken, Instant expiresAt,
+                           Promo promo) { }
     public record Checkout(String id, String status, String paymentUrl, Instant expiresAt) { }
     private record Input(String key, long version, String token, String name, String address,
                          String delivery, String loaf) { }
@@ -73,20 +84,55 @@ public class WebCheckoutService {
         return Objects.requireNonNull(tx.execute(status -> {
             capacity.acquire(); // Global order: capacity -> customer/session -> attempt/order/payment.
             Customer customer = carts.requireCustomer(request);
-            fields(body, Set.of("cartVersion"));
+            boolean withCode = body != null && body.has("promoCode");
+            fields(body, withCode ? Set.of("cartVersion", "promoCode") : Set.of("cartVersion"));
             long version = version(body.get("cartVersion"));
             var cart = carts.get(request);
             if (cart.version() != version) throw conflict("CART_CONFLICT", "Reload the basket before checkout.");
             var quote = validQuote(cart);
+            Promo promo = null;
+            String boundCode = null;
+            if (withCode) {
+                JsonNode raw = body.get("promoCode");
+                if (!raw.isTextual() || raw.textValue().length() > 40) throw invalid();
+                String code = PromoCode.normalize(raw.textValue());
+                var discount = liveCode(code);
+                if (discount == null) {
+                    promo = new Promo(null, "INVALID");
+                } else {
+                    var priced = withCode(cart, customer, discount);
+                    quote = priced.quote();
+                    boundCode = priced.promoCode();
+                    promo = new Promo(code, boundCode != null ? "APPLIED" : "NOT_BETTER");
+                }
+            }
             String token = token();
             Instant expires = clock.instant().plusSeconds(600);
             jdbc.update("""
-                    INSERT INTO web_checkout_quotes(customer_id,cart_version,token_hash,quote_hash,expires_at)
-                    VALUES (?,?,?,?,?) ON CONFLICT(customer_id) DO UPDATE SET cart_version=excluded.cart_version,
-                    token_hash=excluded.token_hash,quote_hash=excluded.quote_hash,expires_at=excluded.expires_at
-                    """, customer.getId(), version, hash(token), hash(encode(quote)), Timestamp.from(expires));
-            return new Prepared(version, quote, token, expires);
+                    INSERT INTO web_checkout_quotes(customer_id,cart_version,token_hash,quote_hash,expires_at,promo_code)
+                    VALUES (?,?,?,?,?,?) ON CONFLICT(customer_id) DO UPDATE SET cart_version=excluded.cart_version,
+                    token_hash=excluded.token_hash,quote_hash=excluded.quote_hash,expires_at=excluded.expires_at,
+                    promo_code=excluded.promo_code
+                    """, customer.getId(), version, hash(token), hash(encode(quote)), Timestamp.from(expires), boundCode);
+            return new Prepared(version, quote, token, expires, promo);
         }));
+    }
+
+    private CartPricingService.CodeDiscount liveCode(String code) {
+        if (code == null) return null;
+        LocalDate today = LocalDate.ofInstant(clock.instant(), IST);
+        return promoCodes.findByCode(code).filter(p -> p.isLiveOn(today))
+                .map(p -> new CartPricingService.CodeDiscount(p.getCode(), p.getPercent())).orElse(null);
+    }
+
+    private StorefrontCatalogService.CodeQuote withCode(WebCartService.Cart cart, Customer customer,
+            CartPricingService.CodeDiscount discount) {
+        var input = mapper.createObjectNode();
+        input.set("lines", mapper.valueToTree(cart.lines()));
+        input.put("date", cart.date().toString());
+        var priced = catalog.quote(input, customer, discount);
+        validQuote(priced.quote());
+        return priced;
     }
 
     public Checkout checkout(JsonNode body, HttpServletRequest request) {
@@ -121,6 +167,15 @@ public class WebCheckoutService {
         var cart = carts.get(request);
         if (cart.version() != input.version()) throw conflict("CART_CONFLICT", "Reload the basket before checkout.");
         var quote = validQuote(cart); // Includes active products, item/day/quantity and fresh shared capacity.
+        String promoCode = jdbc.query("SELECT promo_code FROM web_checkout_quotes WHERE customer_id=?",
+                (rs, row) -> rs.getString(1), customer.getId()).stream().filter(Objects::nonNull).findFirst().orElse(null);
+        if (promoCode != null) {
+            var discount = liveCode(promoCode);
+            if (discount == null) throw conflict("QUOTE_CHANGED", "The promo code has ended. Review a fresh quote.");
+            var priced = withCode(cart, customer, discount);
+            quote = priced.quote();
+            promoCode = priced.promoCode(); // Null here changes the quote hash, so acceptance fails below.
+        }
         if (positive(customer.getCreditBalance()) || positive(quote.creditApplied()))
             throw conflict("CREDIT_SUPPORT_REQUIRED", "Contact the bakery to use or review account credit.");
         if (quote.totalAmount() == null || quote.totalAmount().signum() <= 0)
@@ -147,11 +202,11 @@ public class WebCheckoutService {
         long orderId = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO orders(customer_id,channel,status,fulfillment_type,source,total_amount,
                 delivery_charge,discount_amount,discount_label,batch_discount_amount,batch_discount_label,
-                gift_label,credit_applied,delivery_date,delivery_address,delivery_preference,loaf_preference)
-                VALUES (?,'WEB','PENDING_CONFIRMATION','DELIVERY','RETAIL',?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+                gift_label,credit_applied,delivery_date,delivery_address,delivery_preference,loaf_preference,promo_code)
+                VALUES (?,'WEB','PENDING_CONFIRMATION','DELIVERY','RETAIL',?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
                 """, Long.class, customer.getId(), quote.totalAmount(), quote.deliveryCharge(), quote.discountAmount(),
                 quote.discountLabel(), quote.batchDiscountAmount(), quote.batchDiscountLabel(), quote.giftLabel(),
-                quote.creditApplied(), quote.date(), input.address(), input.delivery(), input.loaf()));
+                quote.creditApplied(), quote.date(), input.address(), input.delivery(), input.loaf(), promoCode));
         jdbc.update("UPDATE orders SET order_number=? WHERE id=?",
                 numbers.generate(orderId, LocalDateTime.ofInstant(clock.instant(), IST)), orderId);
         // Only fills a blank name; names set on WhatsApp or by admin are never overwritten.
@@ -418,12 +473,16 @@ public class WebCheckoutService {
             String code = cart.problems().isEmpty() ? "INVALID_CART" : cart.problems().get(0).code();
             throw conflict(code, "Refresh the basket and choose currently available items and a delivery date.");
         }
-        WebRetailPolicy.requireLimit(cart.quote(), HttpStatus.CONFLICT);
-        if (!cart.quote().valid()) {
-            String code = cart.quote().problems().get(0).code();
+        return validQuote(cart.quote());
+    }
+
+    private static StorefrontDtos.Quote validQuote(StorefrontDtos.Quote quote) {
+        WebRetailPolicy.requireLimit(quote, HttpStatus.CONFLICT);
+        if (!quote.valid()) {
+            String code = quote.problems().get(0).code();
             throw conflict(code, "The basket is not currently available for checkout.");
         }
-        return cart.quote();
+        return quote;
     }
 
     private Input input(JsonNode body) {

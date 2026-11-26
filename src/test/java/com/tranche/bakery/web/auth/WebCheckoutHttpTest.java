@@ -141,7 +141,98 @@ class WebCheckoutHttpTest {
         }
         jdbc.update("DELETE FROM menu_items WHERE category_id=?", categoryId);
         jdbc.update("DELETE FROM menu_categories WHERE id=?", categoryId);
+        jdbc.update("DELETE FROM promo_codes WHERE code LIKE 'ZZT%'");
         verifyNoInteractions(whatsapp);
+    }
+
+    String promoCode(String percent, LocalDate endsOn, boolean active) {
+        String code = "ZZT" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        jdbc.update("INSERT INTO promo_codes(code,percent,ends_on,active) VALUES (?,?,?,?)",
+                code, new BigDecimal(percent), endsOn, active);
+        return code;
+    }
+
+    JsonNode prepareWithCode(Browser browser, long version, String code) throws Exception {
+        var body = mapper.createObjectNode().put("cartVersion", version).put("promoCode", code);
+        return json(call("POST", "/api/checkout/prepare", body.toString(), browser, true), 200);
+    }
+
+    LocalDate today() { return LocalDate.now(ZoneId.of("Asia/Kolkata")); }
+
+    @Test void promoCodeBeatsUsualPriceIsBoundToTheQuoteAndRecordedOnTheOrder() throws Exception {
+        String code = promoCode("60", today(), true); // Last day is still live.
+        cart(owner, 0, 2);
+        var usual = prepare(owner, 1);
+        assertThat(usual.path("promo").isNull()).isTrue();
+        var prepared = prepareWithCode(owner, 1, "  " + code.toLowerCase() + " ");
+        assertThat(prepared.path("promo").path("code").asText()).isEqualTo(code);
+        assertThat(prepared.path("promo").path("status").asText()).isEqualTo("APPLIED");
+        var quote = prepared.path("quote");
+        assertThat(quote.path("discountAmount").decimalValue()).isEqualByComparingTo("240");
+        assertThat(quote.path("discountLabel").asText()).isEqualTo(code + " (60% off)");
+        assertThat(quote.path("batchDiscountAmount").decimalValue()).isEqualByComparingTo("0");
+        assertThat(quote.path("totalAmount").decimalValue()).isLessThan(usual.path("quote").path("totalAmount").decimalValue());
+        assertThat(jdbc.queryForObject("SELECT promo_code FROM web_checkout_quotes WHERE customer_id=?", String.class,
+                owner.customerId())).isEqualTo(code);
+        var result = checkout(owner, request(prepared, key()));
+        var order = jdbc.queryForMap("SELECT * FROM orders WHERE id=?", orderId(result.path("id").asText()));
+        assertThat(order.get("promo_code")).isEqualTo(code);
+        assertThat((BigDecimal) order.get("discount_amount")).isEqualByComparingTo("240");
+        assertThat(order.get("discount_label")).isEqualTo(code + " (60% off)");
+        assertThat((BigDecimal) order.get("total_amount")).isEqualByComparingTo(quote.path("totalAmount").decimalValue());
+        onlyOneProviderCall();
+    }
+
+    @Test void unknownEndedOffAndMalformedCodesAreInvalidAndPriceAsUsual() throws Exception {
+        cart(owner, 0, 2);
+        var usual = prepare(owner, 1).path("quote");
+        for (String code : List.of("NOSUCHCODE", promoCode("60", today().minusDays(1), true),
+                promoCode("60", today().plusDays(5), false), "ab", "<script>", "")) {
+            var prepared = prepareWithCode(owner, 1, code);
+            assertThat(prepared.path("promo").path("status").asText()).isEqualTo("INVALID");
+            assertThat(prepared.path("promo").path("code").isNull()).isTrue();
+            assertThat(prepared.path("quote")).isEqualTo(usual);
+            assertThat(jdbc.queryForObject("SELECT promo_code FROM web_checkout_quotes WHERE customer_id=?", String.class,
+                    owner.customerId())).isNull();
+        }
+        for (String body : List.of("{\"cartVersion\":1,\"promoCode\":5}", "{\"cartVersion\":1,\"promoCode\":null}",
+                "{\"cartVersion\":1,\"promoCode\":\"" + "A".repeat(41) + "\"}",
+                "{\"cartVersion\":1,\"promoCode\":\"X\",\"extra\":1}", "{\"promoCode\":\"INSTA10\"}")) {
+            error(call("POST", "/api/checkout/prepare", body, owner, true), 400, "INVALID_REQUEST");
+        }
+        noAcceptance(owner);
+    }
+
+    @Test void codeOnFullPriceCategoryIsNotBetterAndNotBound() throws Exception {
+        jdbc.update("UPDATE menu_categories SET discountable=false WHERE id=?", categoryId);
+        String code = promoCode("50", today().plusDays(5), true);
+        cart(owner, 0, 2);
+        var usual = prepare(owner, 1).path("quote");
+        var prepared = prepareWithCode(owner, 1, code);
+        assertThat(prepared.path("promo").path("status").asText()).isEqualTo("NOT_BETTER");
+        assertThat(prepared.path("promo").path("code").asText()).isEqualTo(code);
+        assertThat(prepared.path("quote")).isEqualTo(usual);
+        assertThat(jdbc.queryForObject("SELECT promo_code FROM web_checkout_quotes WHERE customer_id=?", String.class,
+                owner.customerId())).isNull();
+        var result = checkout(owner, request(prepared, key()));
+        assertThat(jdbc.queryForObject("SELECT promo_code FROM orders WHERE id=?", String.class,
+                orderId(result.path("id").asText()))).isNull();
+    }
+
+    @Test void codeTurnedOffAfterPrepareRequiresAFreshQuote() throws Exception {
+        String code = promoCode("60", today().plusDays(5), true);
+        cart(owner, 0, 2);
+        var prepared = prepareWithCode(owner, 1, code);
+        assertThat(prepared.path("promo").path("status").asText()).isEqualTo("APPLIED");
+        jdbc.update("UPDATE promo_codes SET active=false WHERE code=?", code);
+        clearInvocations(razorpay);
+        error(call("POST", "/api/checkout", request(prepared, key()).toString(), owner, true), 409, "QUOTE_CHANGED");
+        noAcceptance(owner);
+        var fresh = prepareWithCode(owner, 1, code);
+        assertThat(fresh.path("promo").path("status").asText()).isEqualTo("INVALID");
+        var result = checkout(owner, request(fresh, key()));
+        assertThat(jdbc.queryForObject("SELECT promo_code FROM orders WHERE id=?", String.class,
+                orderId(result.path("id").asText()))).isNull();
     }
 
     Browser browser() {

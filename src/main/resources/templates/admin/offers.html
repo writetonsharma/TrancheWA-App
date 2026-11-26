@@ -44,8 +44,9 @@
     <div class="card-body">
       <p class="text-muted small mb-3">
         Turn an offer on or off instantly — no deploy needed. Changes apply to new orders immediately.
-        Offers stack by group: one discount + one delivery perk + one free gift can all apply to the same order,
-        and within a group the customer always gets the best one. Website Offers section should be kept in step with these.
+        One discount plus one perk per order: when the free-delivery offer applies it replaces the free gift
+        (customers with their own free delivery still get the gift). Within a group the customer always gets
+        the best one. Website Offers section should be kept in step with these.
       </p>
       <div th:if="${offers.isEmpty()}" class="text-muted">No offers configured.</div>
       <div th:unless="${offers.isEmpty()}" class="table-responsive">

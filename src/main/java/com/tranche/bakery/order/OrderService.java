@@ -359,6 +359,18 @@ public class OrderService {
 
         sb.append(String.format("\n*Total: ₹%.0f*", order.getTotalAmount()));
 
+        // One perk per order: say which one applied, or how the step-up works.
+        boolean perkRule = !hasOverride && order.getFulfillmentType() == FulfillmentType.DELIVERY
+                && (customer == null || !customer.isFreeDelivery());
+        if (perkRule) {
+            boolean hasGift = order.getGiftLabel() != null && !order.getGiftLabel().isBlank();
+            boolean freeDelivery = order.getDeliveryCharge() == null || order.getDeliveryCharge().signum() == 0;
+            String note = freeDelivery && !hasGift
+                    ? "Free delivery replaces the free roll on this order (one perk per order)."
+                    : !freeDelivery ? cartPricingService.perkNote() : null;
+            if (note != null) sb.append("\n_").append(note).append("_");
+        }
+
         BigDecimal savings = savingsFor(order);
         if (savings.compareTo(BigDecimal.ZERO) > 0) {
             sb.append(String.format("\n💰 *You saved ₹%.0f* %s 🎉", savings,
