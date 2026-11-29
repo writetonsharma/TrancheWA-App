@@ -29,7 +29,7 @@ public class AlertService {
     @Value("${bakery.admin.alert-template:}")
     private String adminTemplate;
 
-    @Transactional
+    // Not @Transactional: the alert row must commit before the network sends, so a stalled send can't lose it.
     public void raise(String type, String message, Long orderId, String customerPhone) {
         Alert alert = new Alert();
         alert.setType(type);

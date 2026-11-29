@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -21,13 +22,18 @@ public class TelegramNotifier {
 
     private final String botToken;
     private final String chatId;
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient;
 
     public TelegramNotifier(
             @Value("${telegram.bot-token:}") String botToken,
             @Value("${telegram.chat-id:}") String chatId) {
         this.botToken = botToken;
         this.chatId = chatId;
+        // Without timeouts a stalled Telegram call hung the payment webhook thread indefinitely.
+        SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(5000);
+        requests.setReadTimeout(10000);
+        this.restClient = RestClient.builder().requestFactory(requests).build();
     }
 
     public boolean isEnabled() {

@@ -35,9 +35,13 @@ public class WhatsAppClient {
         this.templateLanguage = templateLanguage;
         this.authenticationTransportConfigured = token != null && !token.isBlank()
             && phoneNumberId != null && phoneNumberId.matches("[0-9]+") && !token.startsWith("${");
+        SimpleClientHttpRequestFactory requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(5000);
+        requests.setReadTimeout(30000); // generous: receipt PDF uploads go through this client
         this.restClient = RestClient.builder()
                 .baseUrl(apiUrl)
                 .defaultHeader("Authorization", "Bearer " + token)
+                .requestFactory(requests)
                 .build();
         SimpleClientHttpRequestFactory authenticationRequests = new SimpleClientHttpRequestFactory();
         authenticationRequests.setConnectTimeout(5000);
