@@ -1,14 +1,17 @@
 package com.tranche.bakery.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,7 +28,7 @@ class AlertServiceTest {
     private final WhatsAppClient whatsApp = mock(WhatsAppClient.class);
     private final TelegramNotifier telegram = mock(TelegramNotifier.class);
     private final CustomerRepository customers = mock(CustomerRepository.class);
-    private final AlertService service = new AlertService(alerts, whatsApp, telegram, customers);
+    private final AlertService service = new AlertService(alerts, whatsApp, telegram, customers, Runnable::run);
 
     @BeforeEach
     void setUp() {
@@ -67,6 +70,22 @@ class AlertServiceTest {
     void noTemplateConfigured_staysFreeForm() {
         ReflectionTestUtils.setField(service, "adminTemplate", "");
         service.raise("ORDER_PAID", "New order");
+        verify(whatsApp).sendText(eq("9811843373"), anyString());
+    }
+
+    @Test
+    void raiseSavesBeforeAndWithoutWaitingForSends() {
+        List<Runnable> queued = new ArrayList<>();
+        AlertService deferred = new AlertService(alerts, whatsApp, telegram, customers, queued::add);
+        ReflectionTestUtils.setField(deferred, "adminPhone", "9811843373");
+
+        deferred.raise("ORDER_PAID", "New order");
+
+        verify(alerts).save(any(Alert.class));
+        verifyNoInteractions(telegram, whatsApp);
+        assertThat(queued).hasSize(1);
+        queued.get(0).run();
+        verify(telegram).send(anyString());
         verify(whatsApp).sendText(eq("9811843373"), anyString());
     }
 
