@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,7 +80,7 @@ class CustomerNotifierTest {
     void confirmed_outOfWindow_sendsTemplateCarryingTheReceipt() {
         WhatsAppClient client = mock(WhatsAppClient.class);
         ReceiptService receipt = mock(ReceiptService.class);
-        when(receipt.prepare(any())).thenReturn(new ReceiptService.ReceiptMedia("MID", "r.pdf"));
+        when(receipt.prepare(any(), any())).thenReturn(new ReceiptService.ReceiptMedia("MID", "r.pdf"));
 
         new CustomerNotifier(client, receipt).orderConfirmed(order("Naveen", "9199", "TRB-1", OUT_OF_WINDOW));
 
@@ -93,13 +94,44 @@ class CustomerNotifierTest {
     void confirmed_inWindow_sendsReceiptDocThenFreeFormText() {
         WhatsAppClient client = mock(WhatsAppClient.class);
         ReceiptService receipt = mock(ReceiptService.class);
-        when(receipt.prepare(any())).thenReturn(new ReceiptService.ReceiptMedia("MID", "r.pdf"));
+        when(receipt.prepare(any(), any())).thenReturn(new ReceiptService.ReceiptMedia("MID", "r.pdf"));
 
         new CustomerNotifier(client, receipt).orderConfirmed(order("Naveen", "9199", "TRB-1", IN_WINDOW));
 
         verify(client).sendDocument(eq("9199"), eq("MID"), eq("r.pdf"), any());
         verify(client).sendText(eq("9199"), contains("order confirmed"));
         verify(client, never()).sendTemplateWithDocument(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void paymentLink_outOfWindow_sendsTemplateWithTheLink() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
+
+        SendOutcome outcome = new CustomerNotifier(client, mock(ReceiptService.class)).paymentLink(
+                order("Naveen Sharma", "9199", null, OUT_OF_WINDOW), "TRB-INV-1", "1,600", "https://rzp.io/i/x");
+
+        assertThat(outcome).isEqualTo(SendOutcome.SENT);
+        verify(client).sendTemplate("9199", "order_payment_link",
+                List.of("Naveen", "TRB-INV-1", "1,600", expectedDate, "https://rzp.io/i/x"));
+        verify(client, never()).sendText(any(), any());
+    }
+
+    @Test
+    void paymentLink_inWindow_sendsFreeForm_andFallsBackToTemplateIfWindowClosed() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.sendText(any(), any())).thenReturn(SendOutcome.SENT);
+        CustomerNotifier notifier = new CustomerNotifier(client, mock(ReceiptService.class));
+        Order order = order("Naveen", "9199", null, IN_WINDOW);
+
+        assertThat(notifier.paymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x")).isEqualTo(SendOutcome.SENT);
+        verify(client).sendText(eq("9199"), contains("https://rzp.io/i/x"));
+        verify(client, never()).sendTemplate(any(), any(), any());
+
+        when(client.sendText(any(), any())).thenReturn(SendOutcome.WINDOW_CLOSED);
+        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
+        assertThat(notifier.paymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x")).isEqualTo(SendOutcome.SENT);
+        verify(client).sendTemplate(eq("9199"), eq("order_payment_link"), any());
     }
 
     @Test

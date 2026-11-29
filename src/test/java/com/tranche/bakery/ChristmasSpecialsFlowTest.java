@@ -32,7 +32,8 @@ class ChristmasSpecialsFlowTest extends FlowScenarioBase {
         assertThat(christmas.isDiscountable()).isFalse();
         assertThat(itemRepository.findAllByCategoryAndActiveTrueOrderByDisplayOrderAsc(christmas))
                 .extracting(MenuItem::getName)
-                .containsExactly("Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Alcohol-Free)",
+                .containsExactly("Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Rum-Soaked, Large)",
+                        "Christmas Plum Cake (Alcohol-Free)", "Christmas Plum Cake (Alcohol-Free, Large)",
                         "Orange & Cranberry Tea Cake", "Dark Chocolate Babka Loaf",
                         "Cranberry & White Chocolate Cookies", "Cranberry & Almond Biscotti");
     }

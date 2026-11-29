@@ -45,6 +45,7 @@ public class CustomerNotifier {
     static final String T_PAYMENT_REMINDER = "payment_reminder";
     static final String T_SUB_CONFIRMED = "subscription_confirmed";
     static final String T_SUB_RENEWAL = "subscription_renewal";
+    static final String T_PAYMENT_LINK = "order_payment_link";
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM");
 
@@ -57,11 +58,16 @@ public class CustomerNotifier {
      * sends the order_confirmation template whose header carries the same receipt PDF (one message).
      */
     public void orderConfirmed(Order order) {
+        orderConfirmed(order, null);
+    }
+
+    /** sellerLine is the commercial "Seller / Billed by" receipt line; null for the company identity. */
+    public void orderConfirmed(Order order, String sellerLine) {
         String phone = phone(order);
         if (phone == null) return;
         String ref = ref(order);
         String date = deliveryDate(order);
-        ReceiptService.ReceiptMedia media = receiptService.prepare(order);
+        ReceiptService.ReceiptMedia media = receiptService.prepare(order, sellerLine);
 
         if (withinWindow(order)) {
             if (media != null) {
@@ -190,6 +196,24 @@ public class CustomerNotifier {
             whatsAppClient.sendTemplate(phone, T_PAYMENT_REMINDER,
                     List.of(firstName(order), ref(order), deliveryDate(order)));
         }
+    }
+
+    /** Razorpay link for an admin-created order; out of window it needs the approved order_payment_link template. */
+    public SendOutcome paymentLink(Order order, String reference, String amount, String url) {
+        String phone = phone(order);
+        if (phone == null) return SendOutcome.FAILED;
+        String date = deliveryDate(order);
+        if (withinWindow(order)) {
+            SendOutcome outcome = whatsAppClient.sendText(phone, "Hi " + firstName(order)
+                    + ", thank you for your order with Tranch\u00e9 Bakery.\n\n"
+                    + "Order: *" + reference + "*\nAmount: *\u20b9" + amount + "*\nDelivery: *" + date + "*\n\n"
+                    + "Pay securely via Razorpay: " + url + "\n\n"
+                    + "The link is valid for 24 hours. Your order is confirmed as soon as payment goes through, "
+                    + "and your receipt will be sent here.");
+            if (outcome != SendOutcome.WINDOW_CLOSED) return outcome;
+        }
+        return whatsAppClient.sendTemplate(phone, T_PAYMENT_LINK,
+                List.of(firstName(order), clean(reference), clean(amount), clean(date), url));
     }
 
     // --- helpers ---

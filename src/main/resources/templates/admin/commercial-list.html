@@ -79,6 +79,15 @@
                           th:title="'Toggle WhatsApp status updates to the customer'"
                           th:text="${o.notifyCustomer} ? '🔔 Updates ON' : '🔕 Updates OFF'"></button>
                 </form>
+                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.sellerProfile.name() != 'INDIVIDUAL'}"
+                      th:action="@{/admin/commercial/{id}/send-link(id=${o.id})}" method="post" class="d-inline">
+                  <button type="submit" class="btn btn-sm btn-primary"
+                          onclick="return confirm('Create a Razorpay link and send it to the customer on WhatsApp?')">Send payment link</button>
+                </form>
+                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.sellerProfile.name() != 'INDIVIDUAL'}"
+                      th:action="@{/admin/commercial/{id}/payment-link(id=${o.id})}" method="post" class="d-inline">
+                  <button type="submit" class="btn btn-sm btn-outline-primary">Create link only</button>
+                </form>
                 <form th:if="${o.status.name() == 'INVOICED'}" th:action="@{/admin/commercial/{id}/mark-paid(id=${o.id})}" method="post" class="d-inline">
                   <button type="submit" class="btn btn-sm btn-success"
                           onclick="return confirm('Confirm payment received and move this order to the bake list?')">Mark paid</button>
@@ -89,6 +98,18 @@
                   <button type="submit" class="btn btn-sm btn-outline-danger"
                           onclick="return confirm('Cancel this commercial order?')">Cancel</button>
                 </form>
+                <div th:if="${o.paymentLinkUrl}" class="input-group input-group-sm mt-1" style="max-width: 32rem;">
+                  <input type="text" class="form-control" readonly th:value="${o.paymentLinkUrl}" onclick="this.select()">
+                  <button type="button" class="btn btn-outline-secondary" th:data-link="${o.paymentLinkUrl}"
+                          onclick="navigator.clipboard.writeText(this.dataset.link); this.textContent='Copied';">Copy</button>
+                  <form th:action="@{/admin/commercial/{id}/send-link(id=${o.id})}" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-success" title="The bot sends this link to the customer on WhatsApp"
+                            onclick="return confirm('Send this payment link to the customer on WhatsApp?')">Send via bot</button>
+                  </form>
+                  <form th:action="@{/admin/commercial/{id}/payment-link(id=${o.id})}" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-outline-primary" title="Re-check the link; issues a new one if it expired">Refresh</button>
+                  </form>
+                </div>
               </td>
             </tr>
           </tbody>

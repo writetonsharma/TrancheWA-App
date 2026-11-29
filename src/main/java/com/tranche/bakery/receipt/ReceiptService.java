@@ -26,6 +26,10 @@ public class ReceiptService {
 
     /** Renders the receipt PDF and uploads it to WhatsApp, returning the media handle (or null if disabled/unavailable). */
     public ReceiptMedia prepare(Order order) {
+        return prepare(order, null);
+    }
+
+    public ReceiptMedia prepare(Order order, String sellerLine) {
         if (!props.isEnabled()) return null;
         if (order == null || order.getCustomer() == null) return null;
 
@@ -34,7 +38,7 @@ public class ReceiptService {
 
         String receiptNo = order.getOrderNumber() != null ? order.getOrderNumber() : "" + order.getId();
         try {
-            byte[] pdf = pdfService.build(order);
+            byte[] pdf = pdfService.build(order, sellerLine);
             String filename = "Tranche-Receipt-" + receiptNo.replace("#", "") + ".pdf";
             String mediaId = whatsAppClient.uploadMedia(pdf, filename, "application/pdf");
             if (mediaId == null || mediaId.isBlank()) return null;

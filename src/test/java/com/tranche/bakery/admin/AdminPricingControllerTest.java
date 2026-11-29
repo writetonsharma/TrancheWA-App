@@ -108,7 +108,8 @@ class AdminPricingControllerTest {
         Customer reloaded = customerRepository.findByPhone("919820000002").orElseThrow();
         assertThat(reloaded.getCategoryPrices()).isEmpty();
         assertThat(reloaded.getItemPrices()).containsOnlyKeys(
-                "Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Alcohol-Free)",
+                "Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Rum-Soaked, Large)",
+                "Christmas Plum Cake (Alcohol-Free)", "Christmas Plum Cake (Alcohol-Free, Large)",
                 "Orange & Cranberry Tea Cake", "Dark Chocolate Babka Loaf",
                 "Cranberry & White Chocolate Cookies", "Cranberry & Almond Biscotti");
         assertThat(reloaded.getPricingOverride()).isEqualByComparingTo("200");
@@ -124,7 +125,7 @@ class AdminPricingControllerTest {
         var christmas = menuCategoryRepository.findAllByActiveTrueOrderByDisplayOrderAsc().stream()
                 .filter(cat -> cat.getName().equals("Christmas Specials")).findFirst().orElseThrow();
         var items = menuItemRepository.findAllByCategoryAndActiveTrueOrderByDisplayOrderAsc(christmas);
-        assertThat(items).hasSize(6);
+        assertThat(items).hasSize(8);
         for (var item : items) {
             BigDecimal tenOff = item.getPrice().multiply(new BigDecimal("0.9"));
             assertThat(c.specificUnitPriceFor(item.getName(), christmas.getName()))

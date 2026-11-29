@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tranche.bakery.admin.AdminService;
 import com.tranche.bakery.alert.AlertService;
+import com.tranche.bakery.order.CommercialOrderService;
 import com.tranche.bakery.subscription.SubscriptionService;
 
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class RazorpayWebhookController {
     private final RazorpayService razorpayService;
     private final AdminService adminService;
     private final SubscriptionService subscriptionService;
+    private final CommercialOrderService commercialOrderService;
     private final AlertService alertService;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -106,6 +108,13 @@ public class RazorpayWebhookController {
                 // Idempotent: activateIfPending only flips once.
                 subscriptionService.activateFromGateway(id, paymentId, linkId, paidAmount);
                 log.info("Razorpay {} → subscription {} (payment {})", event, id, paymentId);
+                return;
+            }
+        } else if ("COMMERCIAL".equals(kind)) {
+            long id = positiveId(notes.path("orderId"));
+            if (id > 0) {
+                commercialOrderService.confirmGatewayPayment(id, paymentId, linkId, paidAmount);
+                log.info("Razorpay {} → commercial order {} (payment {})", event, id, paymentId);
                 return;
             }
         }

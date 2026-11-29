@@ -27,11 +27,14 @@ import com.tranche.bakery.menu.MenuItemRepository;
 import com.tranche.bakery.order.CommercialOrderService;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.SellerProfileType;
+import com.tranche.bakery.whatsapp.SendOutcome;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Controller
 @RequiredArgsConstructor
+@Slf4j
 @RequestMapping("/admin/commercial")
 public class AdminCommercialController {
 
@@ -127,6 +130,40 @@ public class AdminCommercialController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + fname)
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdf);
+    }
+
+    @PostMapping("/{id}/payment-link")
+    public String paymentLink(@PathVariable Long id, RedirectAttributes ra) {
+        try {
+            commercialOrderService.createPaymentLink(id);
+            ra.addFlashAttribute("flash", "Razorpay link ready (valid 24 hours) \u2014 copy it or send it on WhatsApp. "
+                    + "The order confirms itself when the customer pays.");
+        } catch (IllegalStateException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            log.error("Commercial payment link failed for order {}: {}", id, e.getMessage(), e);
+            ra.addFlashAttribute("error", "Razorpay could not create the link: " + e.getMessage());
+        }
+        return "redirect:/admin/commercial";
+    }
+
+    @PostMapping("/{id}/send-link")
+    public String sendLink(@PathVariable Long id, RedirectAttributes ra) {
+        try {
+            if (commercialOrderService.sendPaymentLink(id) == SendOutcome.SENT) {
+                ra.addFlashAttribute("flash", "Payment link sent on WhatsApp. When the customer pays, the order "
+                        + "confirms itself and the bot sends the receipt.");
+            } else {
+                ra.addFlashAttribute("error", "The link is ready, but WhatsApp did not accept the message "
+                        + "(is the order_payment_link template approved?). Copy the link below and send it yourself.");
+            }
+        } catch (IllegalStateException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            log.error("Commercial payment link send failed for order {}: {}", id, e.getMessage(), e);
+            ra.addFlashAttribute("error", "Razorpay could not create the link: " + e.getMessage());
+        }
+        return "redirect:/admin/commercial";
     }
 
     @PostMapping("/{id}/mark-paid")
