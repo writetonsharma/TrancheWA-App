@@ -46,6 +46,7 @@ public class CustomerNotifier {
     static final String T_SUB_CONFIRMED = "subscription_confirmed";
     static final String T_SUB_RENEWAL = "subscription_renewal";
     static final String T_PAYMENT_LINK = "order_payment_link";
+    static final String T_INVOICE = "commercial_invoice";
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM");
 
@@ -198,22 +199,42 @@ public class CustomerNotifier {
         }
     }
 
-    /** Razorpay link for an admin-created order; out of window it needs the approved order_payment_link template. */
-    public SendOutcome paymentLink(Order order, String reference, String amount, String url) {
+    /**
+     * Commercial invoice PDF + its Razorpay link. Out of window the commercial_invoice template carries the PDF
+     * in its header; if that template is unavailable, the text-only order_payment_link template still lets them pay.
+     */
+    public SendOutcome invoiceWithPaymentLink(Order order, String reference, String amount, String url,
+                                              byte[] pdf, String filename) {
         String phone = phone(order);
         if (phone == null) return SendOutcome.FAILED;
         String date = deliveryDate(order);
+        String mediaId = null;
+        try {
+            mediaId = pdf != null ? whatsAppClient.uploadMedia(pdf, filename, "application/pdf") : null;
+        } catch (Exception e) {
+            log.warn("Invoice {} PDF upload failed: {}", reference, e.getMessage());
+        }
         if (withinWindow(order)) {
+            if (mediaId != null) {
+                whatsAppClient.sendDocument(phone, mediaId, filename, "Invoice " + reference + " from Tranch\u00e9 Bakery.");
+            }
             SendOutcome outcome = whatsAppClient.sendText(phone, "Hi " + firstName(order)
-                    + ", thank you for your order with Tranch\u00e9 Bakery.\n\n"
-                    + "Order: *" + reference + "*\nAmount: *\u20b9" + amount + "*\nDelivery: *" + date + "*\n\n"
+                    + ", thank you for your order with Tranch\u00e9 Bakery."
+                    + (mediaId != null ? " Your invoice is attached above." : "") + "\n\n"
+                    + "Invoice: *" + reference + "*\nAmount: *\u20b9" + amount + "*\nDelivery: *" + date + "*\n\n"
                     + "Pay securely via Razorpay: " + url + "\n\n"
                     + "The link is valid for 24 hours. Your order is confirmed as soon as payment goes through, "
                     + "and your receipt will be sent here.");
             if (outcome != SendOutcome.WINDOW_CLOSED) return outcome;
         }
-        return whatsAppClient.sendTemplate(phone, T_PAYMENT_LINK,
-                List.of(firstName(order), clean(reference), clean(amount), clean(date), url));
+        List<String> params = List.of(firstName(order), clean(reference), clean(amount), clean(date), url);
+        if (mediaId != null) {
+            SendOutcome outcome = whatsAppClient.sendTemplateWithDocument(phone, T_INVOICE, mediaId, filename, params);
+            if (outcome == SendOutcome.SENT) return outcome;
+            log.warn("Invoice {}: {} template not accepted ({}); sending the link without the PDF",
+                    reference, T_INVOICE, outcome);
+        }
+        return whatsAppClient.sendTemplate(phone, T_PAYMENT_LINK, params);
     }
 
     // --- helpers ---

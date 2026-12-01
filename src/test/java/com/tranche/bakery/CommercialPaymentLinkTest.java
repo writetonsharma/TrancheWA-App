@@ -192,7 +192,7 @@ class CommercialPaymentLinkTest extends FlowScenarioBase {
         mvc.perform(get("/admin/commercial").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(Matchers.containsString("value=\"https://rzp.io/i/com1\"")))
-                .andExpect(content().string(Matchers.containsString("Send via bot")))
+                .andExpect(content().string(Matchers.containsString("Send invoice + link")))
                 .andExpect(content().string(Matchers.not(Matchers.containsString("Create link only"))));
     }
 
@@ -206,7 +206,7 @@ class CommercialPaymentLinkTest extends FlowScenarioBase {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("error", "Razorpay is not configured on this server."));
         mvc.perform(get("/admin/commercial").with(user("admin").roles("ADMIN")))
-                .andExpect(content().string(Matchers.containsString("Send payment link")))
+                .andExpect(content().string(Matchers.containsString("Send invoice + payment link")))
                 .andExpect(content().string(Matchers.containsString("Create link only")));
     }
 
@@ -214,16 +214,64 @@ class CommercialPaymentLinkTest extends FlowScenarioBase {
     void sendLink_inWindow_botSendsTheLink_andTurnsOnCustomerUpdates() throws Exception {
         Order order = invoice(SellerProfileType.COMPANY, "950", false);
         textsReturn(SendOutcome.SENT);
+        when(whatsAppClient.uploadMedia(any(), any(), any())).thenReturn("MID");
 
         mvc.perform(post("/admin/commercial/" + order.getId() + "/send-link")
                         .with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("flash", Matchers.containsString("sent on WhatsApp")));
 
+        verify(whatsAppClient).sendDocument(eq("919000000001"), eq("MID"),
+                eq("Invoice-" + order.getInvoiceNumber() + ".pdf"), any());
         assertThat(sentTexts).anySatisfy(t -> assertThat(t)
                 .contains("https://rzp.io/i/com1").contains(order.getInvoiceNumber()).contains("\u20b91,000"));
         assertThat(orderRepository.findById(order.getId()).orElseThrow().isNotifyCustomer()).isTrue();
         verify(whatsAppClient, never()).sendTemplate(any(), any(), any());
+    }
+
+    @Test
+    void sendLink_outOfWindow_sendsTheInvoiceTemplateWithThePdf() throws Exception {
+        customer.setLastInboundAt(LocalDateTime.now().minusHours(30));
+        customerRepository.save(customer);
+        Order order = invoice(SellerProfileType.COMPANY, "950");
+        when(whatsAppClient.uploadMedia(any(), any(), any())).thenReturn("MID");
+        when(whatsAppClient.sendTemplateWithDocument(any(), any(), any(), any(), any())).thenReturn(SendOutcome.SENT);
+
+        assertThat(commercialOrderService.sendPaymentLink(order.getId())).isEqualTo(SendOutcome.SENT);
+
+        verify(whatsAppClient).sendTemplateWithDocument(eq("919000000001"), eq("commercial_invoice"), eq("MID"),
+                eq("Invoice-" + order.getInvoiceNumber() + ".pdf"),
+                argThat(p -> p.size() == 5 && p.get(4).equals("https://rzp.io/i/com1")));
+        verify(whatsAppClient, never()).sendTemplate(any(), any(), any());
+    }
+
+    @Test
+    void companyInvoicePdf_carriesTheLinkNotAQr() throws Exception {
+        Order order = invoice(SellerProfileType.COMPANY, "950");
+
+        String text = pdfText(commercialOrderService.invoicePdf(order.getId()));
+
+        assertThat(text).contains("https://rzp.io/i/com1").contains("valid until").doesNotContain("Scan to pay");
+        assertThat(paymentRepository.findByOrder(order).orElseThrow().getGatewayLinkExpiresAt()).isNotNull();
+    }
+
+    @Test
+    void individualInvoicePdf_keepsTheUpiQr_andNeverCreatesALink() throws Exception {
+        Order order = invoice(SellerProfileType.INDIVIDUAL, "950");
+
+        String text = pdfText(commercialOrderService.invoicePdf(order.getId()));
+
+        assertThat(text).contains("Scan to pay").doesNotContain("rzp.io");
+        verify(razorpayService, never()).createPaymentLink(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    private static String pdfText(byte[] pdf) throws Exception {
+        try (var reader = new com.lowagie.text.pdf.PdfReader(pdf)) {
+            var extractor = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader);
+            StringBuilder sb = new StringBuilder();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) sb.append(extractor.getTextFromPage(page));
+            return sb.toString();
+        }
     }
 
     @Test

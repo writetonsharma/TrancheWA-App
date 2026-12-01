@@ -6,6 +6,8 @@ import java.text.NumberFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -248,17 +250,19 @@ public class CommercialOrderService {
 
         String invoice = order.getInvoiceNumber() != null ? order.getInvoiceNumber() : "ORDER-" + order.getId();
         Customer customer = order.getCustomer();
+        Instant expiresAt = Instant.now().plus(PAYMENT_LINK_VALIDITY);
         RazorpayService.PaymentLink link = razorpayService.createPaymentLink(amount,
                 "Tranche Bakery invoice " + invoice,
                 invoice + "-" + Instant.now().getEpochSecond(), // reference_id must be unique per link
                 customer != null ? customer.getName() : null,
                 customer != null ? customer.getPhone() : null,
                 Map.of("kind", "COMMERCIAL", "orderId", String.valueOf(order.getId())),
-                Instant.now().plus(PAYMENT_LINK_VALIDITY));
+                expiresAt);
         payment.setProvider("RAZORPAY");
         payment.setAmount(amount);
         payment.setGatewayLinkId(link.id());
         payment.setGatewayLinkUrl(link.shortUrl());
+        payment.setGatewayLinkExpiresAt(LocalDateTime.ofInstant(expiresAt, ZoneId.systemDefault()));
         payment.setGatewayPaymentId(null);
         payment.setStatus(PaymentStatus.PENDING);
         paymentRepository.save(payment);
@@ -266,14 +270,25 @@ public class CommercialOrderService {
         return link.shortUrl();
     }
 
-    /** Creates (or re-uses) the link and has the bot send it; the customer then gets order updates and the receipt. */
+    /** Creates (or re-uses) the link and has the bot send the invoice PDF with it; the customer then gets order updates and the receipt. */
     @Transactional
     public SendOutcome sendPaymentLink(Long orderId) throws Exception {
         String url = createPaymentLink(orderId);
         Order order = orderRepository.findById(Objects.requireNonNull(orderId)).orElseThrow();
         order.setNotifyCustomer(true);
         orderRepository.save(order);
-        return customerNotifier.paymentLink(order, order.getInvoiceNumber(), money(order.getTotalAmount()), url);
+        byte[] pdf = receiptPdfService.buildInvoice(order, order.getInvoiceNumber(), null, sellerLine(order),
+                url, linkExpiry(order));
+        return customerNotifier.invoiceWithPaymentLink(order, order.getInvoiceNumber(),
+                money(order.getTotalAmount()), url, pdf, invoiceFilename(order));
+    }
+
+    public static String invoiceFilename(Order order) {
+        return "Invoice-" + (order.getInvoiceNumber() != null ? order.getInvoiceNumber() : order.getId()) + ".pdf";
+    }
+
+    private LocalDateTime linkExpiry(Order order) {
+        return paymentRepository.findByOrder(order).map(Payment::getGatewayLinkExpiresAt).orElse(null);
     }
 
     static String money(BigDecimal amount) {
@@ -399,14 +414,33 @@ public class CommercialOrderService {
         });
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Tranché invoices that are still unpaid carry the Razorpay link (created or re-used here) as the only way
+     * to pay; individual-seller invoices keep the UPI QR. If the gateway is unavailable the QR is the fallback.
+     */
+    @Transactional
     public byte[] invoicePdf(Long orderId) {
         Order order = orderRepository.findById(Objects.requireNonNull(orderId)).orElse(null);
         if (order == null || order.getSource() != OrderSource.COMMERCIAL) return null;
-        byte[] qr = null;
         BigDecimal amount = order.getTotalAmount();
         boolean individual = order.getSellerProfile() == SellerProfileType.INDIVIDUAL;
-        if (amount != null && amount.signum() > 0) {
+        boolean payable = amount != null && amount.signum() > 0;
+        if (!individual && payable && order.getStatus() == OrderStatus.INVOICED && razorpayService.isConfigured()) {
+            try {
+                String url = createPaymentLink(orderId);
+                return receiptPdfService.buildInvoice(order, order.getInvoiceNumber(), null, sellerLine(order),
+                        url, linkExpiry(order));
+            } catch (IllegalStateException e) {
+                // e.g. the current link already took a payment: never offer a second way to pay
+                log.warn("Invoice {}: {}", order.getInvoiceNumber(), e.getMessage());
+                return receiptPdfService.buildInvoice(order, order.getInvoiceNumber(), null, sellerLine(order));
+            } catch (Exception e) {
+                log.warn("Invoice {}: no payment link ({}); falling back to the UPI QR",
+                        order.getInvoiceNumber(), e.getMessage());
+            }
+        }
+        byte[] qr = null;
+        if (payable) {
             String note = ("Invoice " + (order.getInvoiceNumber() != null ? order.getInvoiceNumber() : order.getId()))
                     .replaceAll("[^A-Za-z0-9 ]", " ");
             qr = qrCodeService.generateUpiQrPng(

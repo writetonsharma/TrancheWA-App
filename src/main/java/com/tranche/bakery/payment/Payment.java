@@ -37,6 +37,9 @@ public class Payment {
     @Column(name = "gateway_link_url", length = 255)
     private String gatewayLinkUrl;
 
+    @Column(name = "gateway_link_expires_at")
+    private LocalDateTime gatewayLinkExpiresAt;
+
     @Column(name = "gateway_payment_id", length = 100)
     private String gatewayPaymentId;
 

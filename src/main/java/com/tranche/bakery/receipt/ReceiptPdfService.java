@@ -79,6 +79,12 @@ public class ReceiptPdfService {
 
     /** Bill/invoice for a manually-created commercial order, with a scannable UPI QR for the exact amount. */
     public byte[] buildInvoice(Order order, String invoiceNo, byte[] qrPng, String sellerLine) {
+        return buildInvoice(order, invoiceNo, qrPng, sellerLine, null, null);
+    }
+
+    /** As above; a non-null payLinkUrl replaces the QR with the Razorpay link as the only way to pay. */
+    public byte[] buildInvoice(Order order, String invoiceNo, byte[] qrPng, String sellerLine,
+                               String payLinkUrl, LocalDateTime payLinkExpiresAt) {
         Document doc = new Document(PageSize.A4, 48, 48, 46, 46);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PdfWriter.getInstance(doc, out);
@@ -88,7 +94,11 @@ public class ReceiptPdfService {
         invoiceTitleRow(doc, order, invoiceNo, sellerLine);
         parties(doc, order);
         itemsTable(doc, order, "Total Due");
-        paymentBlock(doc, order, qrPng);
+        if (notBlank(payLinkUrl)) {
+            paymentLinkBlock(doc, order, payLinkUrl, payLinkExpiresAt);
+        } else {
+            paymentBlock(doc, order, qrPng);
+        }
         invoiceFooter(doc);
 
         doc.close();
@@ -506,6 +516,27 @@ public class ReceiptPdfService {
         } catch (Exception ignored) {
             // best-effort; a missing/invalid QR must not block the invoice
         }
+    }
+
+    private void paymentLinkBlock(Document doc, Order order, String url, LocalDateTime expiresAt) {
+        Paragraph h = new Paragraph("Pay " + money(order.getTotalAmount()) + " online",
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, INK));
+        h.setSpacingBefore(16f);
+        doc.add(h);
+
+        Chunk link = new Chunk(url, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, ACCENT));
+        link.setAnchor(url);
+        Paragraph l = new Paragraph(link);
+        l.setSpacingBefore(3f);
+        doc.add(l);
+
+        String validity = expiresAt != null ? " The link is valid until " + expiresAt.format(STAMP_FMT) + "." : "";
+        Paragraph p = new Paragraph(
+                "Tap or open the secure Razorpay link to pay by UPI, card or netbanking." + validity
+                        + " Your order is confirmed automatically once payment is received.",
+                FontFactory.getFont(FontFactory.HELVETICA, 9f, MUTED));
+        p.setSpacingBefore(3f);
+        doc.add(p);
     }
 
     private void invoiceFooter(Document doc) {

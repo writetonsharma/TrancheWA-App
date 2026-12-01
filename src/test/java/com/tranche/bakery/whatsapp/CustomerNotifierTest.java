@@ -103,35 +103,60 @@ class CustomerNotifierTest {
         verify(client, never()).sendTemplateWithDocument(any(), any(), any(), any(), any());
     }
 
-    @Test
-    void paymentLink_outOfWindow_sendsTemplateWithTheLink() {
-        WhatsAppClient client = mock(WhatsAppClient.class);
-        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
+    private static final byte[] PDF = {1, 2, 3};
 
-        SendOutcome outcome = new CustomerNotifier(client, mock(ReceiptService.class)).paymentLink(
-                order("Naveen Sharma", "9199", null, OUT_OF_WINDOW), "TRB-INV-1", "1,600", "https://rzp.io/i/x");
+    @Test
+    void invoice_outOfWindow_sendsInvoiceTemplateCarryingThePdfAndLink() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.uploadMedia(PDF, "i.pdf", "application/pdf")).thenReturn("MID");
+        when(client.sendTemplateWithDocument(any(), any(), any(), any(), any())).thenReturn(SendOutcome.SENT);
+
+        SendOutcome outcome = new CustomerNotifier(client, mock(ReceiptService.class)).invoiceWithPaymentLink(
+                order("Naveen Sharma", "9199", null, OUT_OF_WINDOW), "TRB-INV-1", "1,600", "https://rzp.io/i/x",
+                PDF, "i.pdf");
 
         assertThat(outcome).isEqualTo(SendOutcome.SENT);
-        verify(client).sendTemplate("9199", "order_payment_link",
+        verify(client).sendTemplateWithDocument("9199", "commercial_invoice", "MID", "i.pdf",
                 List.of("Naveen", "TRB-INV-1", "1,600", expectedDate, "https://rzp.io/i/x"));
+        verify(client, never()).sendTemplate(any(), any(), any());
         verify(client, never()).sendText(any(), any());
     }
 
     @Test
-    void paymentLink_inWindow_sendsFreeForm_andFallsBackToTemplateIfWindowClosed() {
+    void invoice_outOfWindow_fallsBackToLinkTemplateWhenInvoiceTemplateFails() {
         WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.uploadMedia(any(), any(), any())).thenReturn("MID");
+        when(client.sendTemplateWithDocument(any(), any(), any(), any(), any())).thenReturn(SendOutcome.FAILED);
+        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
+
+        SendOutcome outcome = new CustomerNotifier(client, mock(ReceiptService.class)).invoiceWithPaymentLink(
+                order("Naveen Sharma", "9199", null, OUT_OF_WINDOW), "TRB-INV-1", "1,600", "https://rzp.io/i/x",
+                PDF, "i.pdf");
+
+        assertThat(outcome).isEqualTo(SendOutcome.SENT);
+        verify(client).sendTemplate("9199", "order_payment_link",
+                List.of("Naveen", "TRB-INV-1", "1,600", expectedDate, "https://rzp.io/i/x"));
+    }
+
+    @Test
+    void invoice_inWindow_sendsPdfThenLink_andFallsBackToTemplateIfWindowClosed() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.uploadMedia(any(), any(), any())).thenReturn("MID");
         when(client.sendText(any(), any())).thenReturn(SendOutcome.SENT);
         CustomerNotifier notifier = new CustomerNotifier(client, mock(ReceiptService.class));
         Order order = order("Naveen", "9199", null, IN_WINDOW);
 
-        assertThat(notifier.paymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x")).isEqualTo(SendOutcome.SENT);
+        assertThat(notifier.invoiceWithPaymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x", PDF, "i.pdf"))
+                .isEqualTo(SendOutcome.SENT);
+        verify(client).sendDocument(eq("9199"), eq("MID"), eq("i.pdf"), contains("TRB-INV-1"));
         verify(client).sendText(eq("9199"), contains("https://rzp.io/i/x"));
         verify(client, never()).sendTemplate(any(), any(), any());
 
         when(client.sendText(any(), any())).thenReturn(SendOutcome.WINDOW_CLOSED);
-        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
-        assertThat(notifier.paymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x")).isEqualTo(SendOutcome.SENT);
-        verify(client).sendTemplate(eq("9199"), eq("order_payment_link"), any());
+        when(client.sendTemplateWithDocument(any(), any(), any(), any(), any())).thenReturn(SendOutcome.SENT);
+        assertThat(notifier.invoiceWithPaymentLink(order, "TRB-INV-1", "950", "https://rzp.io/i/x", PDF, "i.pdf"))
+                .isEqualTo(SendOutcome.SENT);
+        verify(client).sendTemplateWithDocument(eq("9199"), eq("commercial_invoice"), eq("MID"), eq("i.pdf"), any());
     }
 
     @Test

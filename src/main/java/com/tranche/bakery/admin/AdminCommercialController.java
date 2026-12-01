@@ -136,7 +136,8 @@ public class AdminCommercialController {
     public String paymentLink(@PathVariable Long id, RedirectAttributes ra) {
         try {
             commercialOrderService.createPaymentLink(id);
-            ra.addFlashAttribute("flash", "Razorpay link ready (valid 24 hours) \u2014 copy it or send it on WhatsApp. "
+            ra.addFlashAttribute("flash", "Razorpay link ready (valid 24 hours) \u2014 it is printed on the Invoice PDF. "
+                    + "Download and send the invoice, or send invoice + link on WhatsApp. "
                     + "The order confirms itself when the customer pays.");
         } catch (IllegalStateException e) {
             ra.addFlashAttribute("error", e.getMessage());
@@ -151,11 +152,12 @@ public class AdminCommercialController {
     public String sendLink(@PathVariable Long id, RedirectAttributes ra) {
         try {
             if (commercialOrderService.sendPaymentLink(id) == SendOutcome.SENT) {
-                ra.addFlashAttribute("flash", "Payment link sent on WhatsApp. When the customer pays, the order "
-                        + "confirms itself and the bot sends the receipt.");
+                ra.addFlashAttribute("flash", "Invoice and payment link sent on WhatsApp. When the customer pays, "
+                        + "the order confirms itself and the bot sends the receipt.");
             } else {
                 ra.addFlashAttribute("error", "The link is ready, but WhatsApp did not accept the message "
-                        + "(is the order_payment_link template approved?). Copy the link below and send it yourself.");
+                        + "(are the commercial_invoice and order_payment_link templates approved?). "
+                        + "Download the Invoice PDF \u2014 it carries the link \u2014 and send it yourself.");
             }
         } catch (IllegalStateException e) {
             ra.addFlashAttribute("error", e.getMessage());
