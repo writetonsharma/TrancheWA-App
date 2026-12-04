@@ -59,6 +59,14 @@
             <div class="mb-3">
               <label class="form-label fw-semibold">Delivery Address</label>
               <textarea name="deliveryAddress" class="form-control" rows="3" th:text="${customer.deliveryAddress}"></textarea>
+              <div class="form-text" th:if="${websiteAddress != null}">Website saved address: <span class="text-body" th:text="${websiteAddress}"></span></div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold">Map pin (from WhatsApp)</label>
+              <div>
+                <a th:if="${pinUrl != null}" th:href="${pinUrl}" target="_blank" class="btn btn-sm btn-outline-primary">Open in Maps</a>
+                <span th:if="${pinUrl == null}" class="text-muted">No pin saved</span>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary">Save Changes</button>
           </form>

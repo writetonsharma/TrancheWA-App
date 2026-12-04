@@ -123,7 +123,8 @@
               <td th:text="${#temporals.format(v.order.createdAt, 'dd MMM HH:mm')}"></td>
               <td>
                 <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">Maps</a>
-                <span th:unless="${v.mapsUrl != null}" class="text-muted">—</span>
+                <a th:if="${v.mapsUrl == null and v.savedPinUrl != null}" th:href="${v.savedPinUrl}" target="_blank" class="btn btn-sm btn-outline-warning" title="Customer's saved WhatsApp pin. Check it matches this order's address.">Saved pin</a>
+                <span th:if="${v.mapsUrl == null and v.savedPinUrl == null}" class="text-muted">—</span>
               </td>
               <td class="text-nowrap">
                 <form th:if="${v.order.status.name() == 'PAYMENT_SCREENSHOT_RECEIVED' or v.order.status.name() == 'PAYMENT_REVIEW_REQUIRED'}"

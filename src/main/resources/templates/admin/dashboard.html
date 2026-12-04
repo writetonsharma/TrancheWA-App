@@ -82,8 +82,9 @@
               <td th:text="${v.order.deliveryDate != null ? #temporals.format(v.order.deliveryDate, 'EEE, d MMM') : '—'}"></td>
               <td th:text="${#temporals.format(v.order.createdAt, 'dd MMM HH:mm')}"></td>
               <td>
-                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">📍 Maps</a>
-                <span th:unless="${v.mapsUrl != null}" class="text-muted">—</span>
+                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">&#x1F4CD; Maps</a>
+                <a th:if="${v.mapsUrl == null and v.savedPinUrl != null}" th:href="${v.savedPinUrl}" target="_blank" class="btn btn-sm btn-outline-warning" title="Customer's saved WhatsApp pin. Check it matches this order's address.">&#x1F4CD; Saved pin</a>
+                <span th:if="${v.mapsUrl == null and v.savedPinUrl == null}" class="text-muted">—</span>
               </td>
             </tr>
           </tbody>
@@ -244,8 +245,9 @@
               <td th:text="'₹' + ${v.order.totalAmount}"></td>
               <td><span class="badge bg-light text-dark" th:text="${v.order.deliveryPreference ?: '—'}"></span></td>
               <td>
-                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">📍 Maps</a>
-                <span th:unless="${v.mapsUrl != null}" class="text-muted">—</span>
+                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">&#x1F4CD; Maps</a>
+                <a th:if="${v.mapsUrl == null and v.savedPinUrl != null}" th:href="${v.savedPinUrl}" target="_blank" class="btn btn-sm btn-outline-warning" title="Customer's saved WhatsApp pin. Check it matches this order's address.">&#x1F4CD; Saved pin</a>
+                <span th:if="${v.mapsUrl == null and v.savedPinUrl == null}" class="text-muted">—</span>
               </td>
               <td>
                 <form th:if="${v.order.status.name() != 'IN_BAKING' and v.order.status.name() != 'OUT_FOR_DELIVERY'}"
@@ -305,8 +307,9 @@
               <td th:text="'₹' + ${v.order.totalAmount}"></td>
               <td><span class="badge bg-light text-dark" th:text="${v.order.deliveryPreference ?: '—'}"></span></td>
               <td>
-                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">📍 Maps</a>
-                <span th:unless="${v.mapsUrl != null}" class="text-muted">—</span>
+                <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">&#x1F4CD; Maps</a>
+                <a th:if="${v.mapsUrl == null and v.savedPinUrl != null}" th:href="${v.savedPinUrl}" target="_blank" class="btn btn-sm btn-outline-warning" title="Customer's saved WhatsApp pin. Check it matches this order's address.">&#x1F4CD; Saved pin</a>
+                <span th:if="${v.mapsUrl == null and v.savedPinUrl == null}" class="text-muted">—</span>
               </td>
             </tr>
           </tbody>

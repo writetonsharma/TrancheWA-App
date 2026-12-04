@@ -3,6 +3,7 @@ package com.tranche.bakery.admin;
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +17,7 @@ import java.util.List;
 public class AdminCustomersController {
 
     private final CustomerRepository customerRepository;
+    private final JdbcTemplate jdbc;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, Model model) {
@@ -38,6 +40,10 @@ public class AdminCustomersController {
             return "redirect:/admin/customers";
         }
         model.addAttribute("customer", customer);
+        model.addAttribute("websiteAddress", jdbc.queryForList(
+                "SELECT address FROM web_customer_profiles WHERE customer_id=?", String.class, id)
+                .stream().findFirst().orElse(null));
+        model.addAttribute("pinUrl", AdminOrderView.mapsUrl(customer));
         return "admin/customer-detail";
     }
 
