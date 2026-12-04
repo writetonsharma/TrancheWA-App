@@ -11,8 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class FeedbackService {
 
+    /** Prefix of the stored answer to the delivery feedback question. */
+    public static final String DELIVERY_FEEDBACK = "Delivery feedback: ";
+
     private final FeedbackRepository feedbackRepository;
     private final AdminMessageRepository adminMessageRepository;
+
+    public boolean hasAnsweredDeliveryFeedback(Customer customer) {
+        return customer != null && customer.getId() != null
+                && feedbackRepository.existsByCustomerIdAndMessageStartingWith(customer.getId(), DELIVERY_FEEDBACK);
+    }
 
     @Transactional
     public void save(Customer customer, String message) {

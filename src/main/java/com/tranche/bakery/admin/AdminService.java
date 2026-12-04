@@ -36,6 +36,7 @@ import com.tranche.bakery.alert.AlertService;
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
 import com.tranche.bakery.feedback.FeedbackRepository;
+import com.tranche.bakery.feedback.FeedbackService;
 import com.tranche.bakery.order.FulfillmentType;
 import com.tranche.bakery.order.CapacityLock;
 import com.tranche.bakery.order.Order;
@@ -68,6 +69,7 @@ public class AdminService {
     private final CustomerRepository customerRepository;
     private final AdminMessageRepository adminMessageRepository;
     private final CustomerNotifier customerNotifier;
+    private final FeedbackService feedbackService;
     private final CapacityLock capacityLock;
     private final JdbcTemplate jdbcTemplate;
     private final EntityManagerFactory entityManagerFactory;
@@ -583,7 +585,9 @@ public class AdminService {
         orderRepository.findById(orderId).ifPresent(order -> {
             order.setStatus(OrderStatus.COMPLETED);
             orderRepository.save(order);
-            if (order.isNotifyCustomer()) customerNotifier.orderDelivered(order);
+            if (order.isNotifyCustomer()) {
+                customerNotifier.orderDelivered(order, !feedbackService.hasAnsweredDeliveryFeedback(order.getCustomer()));
+            }
             log.info("Admin marked order {} as COMPLETED", orderId);
         });
     }

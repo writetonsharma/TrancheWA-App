@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
     List<Feedback> findAllByOrderByCreatedAtDesc();
+
+    boolean existsByCustomerIdAndMessageStartingWith(Long customerId, String prefix);
 }

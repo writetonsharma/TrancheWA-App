@@ -1,5 +1,6 @@
 package com.tranche.bakery;
 
+import com.tranche.bakery.admin.AdminService;
 import com.tranche.bakery.alert.Alert;
 import com.tranche.bakery.alert.AlertRepository;
 import com.tranche.bakery.feedback.Feedback;
@@ -18,6 +19,35 @@ class DeliveryFeedbackFlowTest extends FlowScenarioBase {
     @Autowired FeedbackRepository feedbackRepository;
     @Autowired AlertRepository alertRepository;
     @Autowired CustomerNotifier customerNotifier;
+    @Autowired AdminService adminService;
+
+    private Order deliverableOrder(String number) {
+        Order order = new Order();
+        order.setCustomer(customer);
+        order.setStatus(OrderStatus.OUT_FOR_DELIVERY);
+        order.setOrderNumber(number);
+        return orderRepository.save(order);
+    }
+
+    @Test
+    void firstDelivery_asksForFeedback() {
+        adminService.markCompleted(deliverableOrder("TRB-TEST-A").getId());
+
+        assertThat(sentButtonTitles).anyMatch(t -> t.startsWith("Loved it"));
+    }
+
+    @Test
+    void laterDelivery_afterFeedbackAnswered_skipsTheQuestion() {
+        send("fbgood");
+        send("review_no");
+        sentButtonTitles.clear();
+        sentTexts.clear();
+
+        adminService.markCompleted(deliverableOrder("TRB-TEST-B").getId());
+
+        assertThat(sentButtonTitles).noneMatch(t -> t.startsWith("Loved it"));
+        assertThat(sentTexts).anyMatch(t -> t.contains("TRB-TEST-B") && t.contains("has been delivered"));
+    }
 
     @Test
     void deliveredInWindow_sendsFeedbackButtons() {

@@ -160,6 +160,33 @@ class CustomerNotifierTest {
     }
 
     @Test
+    void delivered_withoutFeedbackQuestion_sendsPlainMessageOrPlainTemplate() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        CustomerNotifier notifier = new CustomerNotifier(client, mock(ReceiptService.class));
+
+        notifier.orderDelivered(order("Naveen", "9199", "TRB-1", IN_WINDOW), false);
+        verify(client).sendText(eq("9199"), contains("has been delivered"));
+
+        when(client.sendTemplate(any(), any(), any())).thenReturn(SendOutcome.SENT);
+        notifier.orderDelivered(order("Naveen", "9199", "TRB-1", OUT_OF_WINDOW), false);
+        verify(client).sendTemplate("9199", "order_delivered_plain", List.of("Naveen", "TRB-1"));
+        verify(client, never()).sendTemplate(eq("9199"), eq("order_delivered"), any());
+        verify(client, never()).sendButtons(any(), any(), any());
+        verify(client, never()).sendTemplateWithButtons(any(), any(), any(), any());
+    }
+
+    @Test
+    void delivered_withoutFeedbackQuestion_fallsBackUntilPlainTemplateIsApproved() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        when(client.sendTemplate(any(), eq("order_delivered_plain"), any())).thenReturn(SendOutcome.FAILED);
+
+        new CustomerNotifier(client, mock(ReceiptService.class))
+                .orderDelivered(order("Naveen", "9199", "TRB-1", OUT_OF_WINDOW), false);
+
+        verify(client).sendTemplate("9199", "order_delivered", List.of("Naveen", "TRB-1"));
+    }
+
+    @Test
     void cancelled_outOfWindow_usesDefaultReasonWhenNoneGiven() {
         WhatsAppClient client = mock(WhatsAppClient.class);
         ReceiptService receipt = mock(ReceiptService.class);

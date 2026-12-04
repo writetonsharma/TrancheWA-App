@@ -39,6 +39,7 @@ public class CustomerNotifier {
     static final String T_IN_BAKING = "order_in_baking";
     static final String T_OUT_FOR_DELIVERY = "order_out_for_delivery";
     static final String T_DELIVERED = "order_delivered";
+    static final String T_DELIVERED_PLAIN = "order_delivered_plain";
     static final String T_CANCELLED = "order_cancelled";
     static final String T_DATE_CHANGED = "order_date_change";
     static final String T_UPDATE = "order_update";
@@ -121,9 +122,26 @@ public class CustomerNotifier {
     }
 
     public void orderDelivered(Order order) {
+        orderDelivered(order, true);
+    }
+
+    /** askFeedback=false for customers who already answered the feedback question once. */
+    public void orderDelivered(Order order, boolean askFeedback) {
         String phone = phone(order);
         if (phone == null) return;
         String ref = ref(order);
+        if (!askFeedback) {
+            if (withinWindow(order)) {
+                whatsAppClient.sendText(phone, "\u2705 Your order *" + ref + "* has been delivered! We hope you love it. \uD83E\uDD56");
+            } else {
+                // Button-free template; until it is approved, fall back to the buttoned one so the customer is still told.
+                List<String> params = List.of(firstName(order), ref);
+                if (whatsAppClient.sendTemplate(phone, T_DELIVERED_PLAIN, params) != SendOutcome.SENT) {
+                    whatsAppClient.sendTemplate(phone, T_DELIVERED, params);
+                }
+            }
+            return;
+        }
         if (withinWindow(order)) {
             // One message: delivered + the feedback question with two quick-reply buttons.
             whatsAppClient.sendButtons(phone,
