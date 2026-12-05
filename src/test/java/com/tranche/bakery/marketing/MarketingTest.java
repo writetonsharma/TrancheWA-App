@@ -1,6 +1,7 @@
 package com.tranche.bakery.marketing;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -11,20 +12,32 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.tranche.bakery.FlowScenarioBase;
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.OrderStatus;
 import com.tranche.bakery.whatsapp.SendOutcome;
+import com.tranche.bakery.whatsapp.WhatsAppMessage;
 
 class MarketingTest extends FlowScenarioBase {
 
     @Autowired
     MarketingService marketingService;
+    @Autowired
+    MarketingCampaignRepository campaignRepository;
+
+    @AfterEach
+    void removeTestCampaigns() {
+        jdbcTemplate.update("DELETE FROM marketing_sends WHERE campaign_id IN "
+                + "(SELECT id FROM marketing_campaigns WHERE template_name LIKE 'zz_%')");
+        jdbcTemplate.update("DELETE FROM marketing_campaigns WHERE template_name LIKE 'zz_%'");
+    }
 
     private void orderFor(Customer c) {
         Order o = new Order();
@@ -33,9 +46,19 @@ class MarketingTest extends FlowScenarioBase {
         orderRepository.save(o);
     }
 
+    private MarketingCampaign millet() {
+        return marketingService.campaigns().stream()
+                .filter(c -> c.getTemplateName().equals("new_millet_loaf")).findFirst().orElseThrow();
+    }
+
+    private MarketingCampaign testCampaign(MarketingCampaign.ButtonLayout layout, boolean active) {
+        return marketingService.saveCampaign(null, new MarketingService.CampaignForm("ZZ test", "zz_test", "en_US",
+                "Hi {{1}}", layout, null, active));
+    }
+
     @Test
-    void broadcast_sendsToOptedInOnly_withFirstNameAndButtons() {
-        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), anyList(), anyList()))
+    void broadcast_sendsToOptedInOnly_withFirstNameAndButtons_andRecordsSends() {
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
                 .thenReturn(SendOutcome.SENT);
 
         orderFor(customer); // base customer: opted in, name "Test User"
@@ -50,14 +73,79 @@ class MarketingTest extends FlowScenarioBase {
         assertThat(marketingService.audience()).extracting(Customer::getPhone)
                 .contains("919000000001", "919000000002");
 
-        var result = marketingService.broadcast(List.of(customer.getId(), optedOut.getId()), "https://img/bread.jpg");
+        MarketingCampaign millet = millet();
+        assertThat(millet.getButtonLayout()).isEqualTo(MarketingCampaign.ButtonLayout.ORDER_NOW_REPLY);
+        var result = marketingService.broadcast(millet.getId(),
+                List.of(customer.getId(), customer.getId(), optedOut.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg"));
 
         assertThat(result.sent()).isEqualTo(1);
         assertThat(result.skipped()).isEqualTo(1);
-        verify(whatsAppClient).sendMarketingTemplate("919000000001", "new_millet_loaf", "https://img/bread.jpg",
+        verify(whatsAppClient).sendMarketingTemplate("919000000001", "new_millet_loaf", "en",
+                WhatsAppMessage.ImageParam.ofLink("https://img/bread.jpg"),
                 List.of("Test"), List.of("order_now", "stop_promotions"));
         verify(whatsAppClient, never())
-                .sendMarketingTemplate(eq("919000000002"), any(), any(), anyList(), anyList());
+                .sendMarketingTemplate(eq("919000000002"), any(), any(), any(), anyList(), anyList());
+        assertThat(marketingService.lastSent(millet.getId())).containsOnlyKeys(customer.getId());
+    }
+
+    @Test
+    void websiteLinkLayout_sendsOnlyTheStopPayload_andUsesCampaignLanguage() {
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
+                .thenReturn(SendOutcome.SENT);
+        MarketingCampaign campaign = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, true);
+        var image = new MarketingService.HeaderImage(WhatsAppMessage.ImageParam.ofMediaId("MID"), "upload: x.jpg");
+
+        marketingService.broadcast(campaign.getId(), List.of(customer.getId()), image);
+
+        verify(whatsAppClient).sendMarketingTemplate(eq("919000000001"), eq("zz_test"), eq("en_US"),
+                eq(WhatsAppMessage.ImageParam.ofMediaId("MID")), eq(List.of("Test")),
+                eq(java.util.Arrays.asList(null, "stop_promotions")));
+        assertThat(marketingService.lastSent(campaign.getId())).containsOnlyKeys(customer.getId());
+        assertThat(marketingService.lastSent(millet().getId())).isEmpty();
+    }
+
+    @Test
+    void failedSend_isNotRecorded_andInactiveCampaignIsRejected() {
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
+                .thenReturn(SendOutcome.FAILED);
+        MarketingCampaign millet = millet();
+        var result = marketingService.broadcast(millet.getId(), List.of(customer.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg"));
+        assertThat(result.failed()).isEqualTo(1);
+        assertThat(marketingService.lastSent(millet.getId())).isEmpty();
+
+        MarketingCampaign hidden = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, false);
+        assertThatThrownBy(() -> marketingService.broadcast(hidden.getId(), List.of(customer.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void saveCampaign_validatesMetaNamesAndLinks() {
+        var layout = MarketingCampaign.ButtonLayout.WEBSITE_LINK;
+        for (var bad : List.of(
+                new MarketingService.CampaignForm("", "zz_ok", "en", null, layout, null, true),
+                new MarketingService.CampaignForm("ZZ", "ZZ-Bad", "en", null, layout, null, true),
+                new MarketingService.CampaignForm("ZZ", "zz_ok", "english", null, layout, null, true),
+                new MarketingService.CampaignForm("ZZ", "zz_ok", "en", null, null, null, true),
+                new MarketingService.CampaignForm("ZZ", "zz_ok", "en", null, layout, "http://x.in/a.jpg", true),
+                new MarketingService.CampaignForm("ZZ", "zz_ok", "en", "x".repeat(1025), layout, null, true))) {
+            assertThatThrownBy(() -> marketingService.saveCampaign(null, bad)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(campaignRepository.findAll()).noneMatch(c -> c.getTemplateName().equals("zz_ok"));
+    }
+
+    @Test
+    void templateJson_skipsStaticUrlButton_keepsButtonIndex_andCarriesMediaId() throws Exception {
+        var message = WhatsAppMessage.templateMessage("919000000001", "zz_test", "en",
+                WhatsAppMessage.ImageParam.ofMediaId("MID"), List.of("Asha"), java.util.Arrays.asList(null, "stop_promotions"));
+        var json = new ObjectMapper().valueToTree(message).get("template").get("components");
+        assertThat(json).hasSize(3);
+        assertThat(json.get(0).get("parameters").get(0).get("image").toString()).isEqualTo("{\"id\":\"MID\"}");
+        assertThat(json.get(2).get("type").asText()).isEqualTo("button");
+        assertThat(json.get(2).get("index").asText()).isEqualTo("1");
+        assertThat(json.get(2).get("parameters").get(0).get("payload").asText()).isEqualTo("stop_promotions");
     }
 
     @Test

@@ -247,13 +247,13 @@ public class WhatsAppMessage {
         return new TemplateMessage(to, new Template(name, new Language(languageCode), components));
     }
 
-    /** Marketing-template send: image header (public URL) + body params + quick-reply button payloads. */
+    /** Marketing-template send: image header + body params + buttons; a null payload is a static URL button. */
     public static TemplateMessage templateMessage(String to, String name, String languageCode,
-                                                  String headerImageLink, List<String> bodyParams,
+                                                  ImageParam headerImage, List<String> bodyParams,
                                                   List<String> buttonPayloads) {
         List<Component> components = new ArrayList<>();
-        if (headerImageLink != null && !headerImageLink.isBlank()) {
-            components.add(new Component("header", List.of(Parameter.image(headerImageLink))));
+        if (headerImage != null) {
+            components.add(new Component("header", List.of(Parameter.image(headerImage))));
         }
         if (bodyParams != null && !bodyParams.isEmpty()) {
             List<Parameter> params = new ArrayList<>();
@@ -262,6 +262,7 @@ public class WhatsAppMessage {
         }
         if (buttonPayloads != null) {
             for (int i = 0; i < buttonPayloads.size(); i++) {
+                if (buttonPayloads.get(i) == null) continue;
                 components.add(new Component("button", "quick_reply", String.valueOf(i),
                         List.of(Parameter.payload(buttonPayloads.get(i)))));
             }
@@ -347,18 +348,23 @@ public class WhatsAppMessage {
             return p;
         }
 
-        static Parameter image(String link) {
+        static Parameter image(ImageParam image) {
             Parameter p = new Parameter();
             p.type = "image";
-            p.image = new ImageParam(link);
+            p.image = image;
             return p;
         }
     }
 
+    /** A template image header: a public HTTPS link, or the id of media uploaded to WhatsApp. */
     @Data @AllArgsConstructor
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class ImageParam {
         private String link;
+        private String id;
+
+        public static ImageParam ofLink(String link) { return new ImageParam(link, null); }
+        public static ImageParam ofMediaId(String id) { return new ImageParam(null, id); }
     }
 
     @Data @AllArgsConstructor

@@ -102,11 +102,12 @@ public class WhatsAppClient {
         return send(to, WhatsAppMessage.templateMessage(to, templateName, templateLanguage, bodyParams, buttonPayloads));
     }
 
-    /** Marketing-template send: image header (public URL) + body params + quick-reply button payloads. */
-    public SendOutcome sendMarketingTemplate(String to, String templateName, String headerImageLink,
+    /** Marketing-template send in the template's own language; a null button payload is a static URL button. */
+    public SendOutcome sendMarketingTemplate(String to, String templateName, String languageCode,
+                                             WhatsAppMessage.ImageParam headerImage,
                                              List<String> bodyParams, List<String> buttonPayloads) {
-        return send(to, WhatsAppMessage.templateMessage(to, templateName, templateLanguage,
-                headerImageLink, bodyParams, buttonPayloads));
+        return send(to, WhatsAppMessage.templateMessage(to, templateName, languageCode,
+                headerImage, bodyParams, buttonPayloads));
     }
 
     public String uploadMedia(byte[] imageBytes, String filename) {

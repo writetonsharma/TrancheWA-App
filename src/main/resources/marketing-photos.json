@@ -1,0 +1,347 @@
+[
+ {
+  "group": "Christmas",
+  "label": "Cranberry Almond Biscotti",
+  "path": "Images/Products/Christmas/CranberryAlmondBiscotti/CranberryAlmondBiscotti.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Cranberry White Chocolate Cookies",
+  "path": "Images/Products/Christmas/CranberryWhiteChocolateCookies/CranberryWhiteChocolateCookies.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Dark Chocolate Babka Loaf",
+  "path": "Images/Products/Christmas/DarkChocolateBabkaLoaf/DarkChocolateBabkaLoaf.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Orange Cranberry Tea Cake 1",
+  "path": "Images/Products/Christmas/OrangeCranberryTeaCake/OrangeCranberryTeaCake1.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Orange Cranberry Tea Cake 2",
+  "path": "Images/Products/Christmas/OrangeCranberryTeaCake/OrangeCranberryTeaCake2.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Plum Cake",
+  "path": "Images/Products/Christmas/PlumCake/PlumCake.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Plum Cake Large 1",
+  "path": "Images/Products/Christmas/PlumCake/PlumCakeLarge1.jpg"
+ },
+ {
+  "group": "Christmas",
+  "label": "Plum Cake Large 2",
+  "path": "Images/Products/Christmas/PlumCake/PlumCakeLarge2.jpg"
+ },
+ {
+  "group": "Gift hampers",
+  "label": "Gift Hamper 1",
+  "path": "Images/Products/Hampers/GiftHamper1.jpg"
+ },
+ {
+  "group": "Gift hampers",
+  "label": "Gift Hamper 2",
+  "path": "Images/Products/Hampers/GiftHamper2.jpg"
+ },
+ {
+  "group": "Gift hampers",
+  "label": "Gift Hamper 3",
+  "path": "Images/Products/Hampers/GiftHamper3.jpg"
+ },
+ {
+  "group": "Gift hampers",
+  "label": "Gift Hamper 4",
+  "path": "Images/Products/Hampers/GiftHamper4.jpg"
+ },
+ {
+  "group": "Millet loaf",
+  "label": "Millet Wheat 1",
+  "path": "Images/Products/Millet/MilletWheat1.jpg"
+ },
+ {
+  "group": "Millet loaf",
+  "label": "Millet Wheat 2",
+  "path": "Images/Products/Millet/MilletWheat2.jpg"
+ },
+ {
+  "group": "Whole wheat",
+  "label": "Ww 100 1",
+  "path": "Images/Products/wholewheat/100/ww100-1.jpg"
+ },
+ {
+  "group": "Whole wheat",
+  "label": "Ww 100 2",
+  "path": "Images/Products/wholewheat/100/ww100-2.jpg"
+ },
+ {
+  "group": "Classic white",
+  "label": "Slices 1",
+  "path": "Images/Products/Sandwich/Slices1.jpg"
+ },
+ {
+  "group": "Classic white",
+  "label": "Slices 2",
+  "path": "Images/Products/Sandwich/Slices2.jpg"
+ },
+ {
+  "group": "Multi-seed",
+  "label": "Seeded Full",
+  "path": "Images/Products/seeded/SeededFull.jpg"
+ },
+ {
+  "group": "Multi-seed",
+  "label": "Seeded Full 1",
+  "path": "Images/Products/seeded/SeededFull1.jpg"
+ },
+ {
+  "group": "Multi-seed",
+  "label": "Seeded Full 2",
+  "path": "Images/Products/seeded/SeededFull2.jpg"
+ },
+ {
+  "group": "Milk & butter",
+  "label": "Milk Butter 1",
+  "path": "Images/Products/EnrichedWhite/MilkButter1.jpg"
+ },
+ {
+  "group": "Milk & butter",
+  "label": "Milk Butter 2",
+  "path": "Images/Products/EnrichedWhite/MilkButter2.jpg"
+ },
+ {
+  "group": "Honey oat",
+  "label": "Honey Oat Full",
+  "path": "Images/Products/HoneyOat/HoneyOatFull.jpg"
+ },
+ {
+  "group": "Honey oat",
+  "label": "Honey Oat Slices 2",
+  "path": "Images/Products/HoneyOat/HoneyOatSlices2.jpg"
+ },
+ {
+  "group": "Honey oat",
+  "label": "Honey Oat Slices 3",
+  "path": "Images/Products/HoneyOat/HoneyOatSlices3.jpg"
+ },
+ {
+  "group": "Olive",
+  "label": "Olive Full",
+  "path": "Images/Products/Olive/OliveFull.jpg"
+ },
+ {
+  "group": "Olive",
+  "label": "Oliveslices 1",
+  "path": "Images/Products/Olive/oliveslices1.jpg"
+ },
+ {
+  "group": "Olive",
+  "label": "Oliveslices 2",
+  "path": "Images/Products/Olive/oliveslices2.jpg"
+ },
+ {
+  "group": "Onion",
+  "label": "Onion Full",
+  "path": "Images/Products/Onion/OnionFull.jpg"
+ },
+ {
+  "group": "Onion",
+  "label": "Onion Slices 1",
+  "path": "Images/Products/Onion/OnionSlices1.jpg"
+ },
+ {
+  "group": "Onion",
+  "label": "Onion Slices 3",
+  "path": "Images/Products/Onion/OnionSlices3.jpg"
+ },
+ {
+  "group": "Walnut",
+  "label": "Walnut Close Slices",
+  "path": "Images/Products/WalnutCloseSlices.jpg"
+ },
+ {
+  "group": "Walnut",
+  "label": "Walnut Close Slices 3",
+  "path": "Images/Products/WalnutCloseSlices3.jpg"
+ },
+ {
+  "group": "Walnut",
+  "label": "Walnut Slices 1",
+  "path": "Images/Products/WalnutSlices1.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Multi Grain Roll 1",
+  "path": "Images/Products/Rolls/MultiGrain/MultiGrainRoll1.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Multi Grain Roll 2",
+  "path": "Images/Products/Rolls/MultiGrain/MultiGrainRoll2.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Multi Grain Roll 3",
+  "path": "Images/Products/Rolls/MultiGrain/MultiGrainRoll3.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Pretzel 1",
+  "path": "Images/Products/Rolls/Pretzel/Pretzel1.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Pretzel 2",
+  "path": "Images/Products/Rolls/Pretzel/Pretzel2.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Pretzel 3",
+  "path": "Images/Products/Rolls/Pretzel/Pretzel3.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Seasmebuns 1",
+  "path": "Images/Products/Rolls/seasme/seasmebuns1.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Seasmebuns 2",
+  "path": "Images/Products/Rolls/seasme/seasmebuns2.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Seasmebuns 3",
+  "path": "Images/Products/Rolls/seasme/seasmebuns3.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Bread Rolls",
+  "path": "Images/Products/Rolls/WholeWheat/BreadRolls.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Whole Wheat 1",
+  "path": "Images/Products/Rolls/WholeWheat/WholeWheat1.jpg"
+ },
+ {
+  "group": "Rolls",
+  "label": "Whole Wheat 3",
+  "path": "Images/Products/Rolls/WholeWheat/WholeWheat3.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Foccacia 1",
+  "path": "Images/Products/Breakfast/Foccacia/Foccacia1.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Foccacia 2",
+  "path": "Images/Products/Breakfast/Foccacia/Foccacia2.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Garlic Knot 1",
+  "path": "Images/Products/Breakfast/GarlicKnots/GarlicKnot1.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Garlic Knot 2",
+  "path": "Images/Products/Breakfast/GarlicKnots/GarlicKnot2.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Bagel 1",
+  "path": "Images/Products/Breakfast/OnionBagel/Bagel1.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Bagel 2",
+  "path": "Images/Products/Breakfast/OnionBagel/Bagel2.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Bagel 1",
+  "path": "Images/Products/Breakfast/PlainBagel/Bagel1.jpg"
+ },
+ {
+  "group": "Breakfast",
+  "label": "Bagel 2",
+  "path": "Images/Products/Breakfast/PlainBagel/Bagel2.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Almond Biscotti 1",
+  "path": "Images/Products/SweetRolls/AlmondBiscotti/AlmondBiscotti1.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Almond Biscotti 2",
+  "path": "Images/Products/SweetRolls/AlmondBiscotti/AlmondBiscotti2.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Brownie 1",
+  "path": "Images/Products/SweetRolls/Brownie/Brownie1.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Choco Chunk 1",
+  "path": "Images/Products/SweetRolls/ChocoChunk/ChocoChunk1.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Chocolate Babka 1",
+  "path": "Images/Products/SweetRolls/ChocolateBabka/ChocolateBabka1.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Chocolate Babka 2",
+  "path": "Images/Products/SweetRolls/ChocolateBabka/ChocolateBabka2.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Cinnamon 2",
+  "path": "Images/Products/SweetRolls/Cinnamon/Cinnamon2.jpg"
+ },
+ {
+  "group": "Sweet bakes",
+  "label": "Cinnamon 3",
+  "path": "Images/Products/SweetRolls/Cinnamon/Cinnamon3.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Butter Lemon 1",
+  "path": "Images/Products/TeaCakes/ButterLemon1.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Butter Lemon 2",
+  "path": "Images/Products/TeaCakes/ButterLemon2.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Butter Vanilla 1",
+  "path": "Images/Products/TeaCakes/ButterVanilla1.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Chocolate Marble 1",
+  "path": "Images/Products/TeaCakes/ChocolateMarble1.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Chocolate Marble 2",
+  "path": "Images/Products/TeaCakes/ChocolateMarble2.jpg"
+ },
+ {
+  "group": "Tea cakes",
+  "label": "Dates Walnut 1",
+  "path": "Images/Products/TeaCakes/DatesWalnut1.jpg"
+ }
+]

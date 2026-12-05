@@ -10,6 +10,13 @@
     .navbar-brand { font-weight: 700; letter-spacing: 1px; }
     .section-card { background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 1.5rem; }
     .section-card .card-header { border-radius: 8px 8px 0 0; font-weight: 600; }
+    .body-preview { white-space: pre-wrap; background: #f1f8e9; border-radius: 8px; padding: .75rem; font-size: .9rem; }
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; }
+    .photo-option input { position: absolute; opacity: 0; }
+    .photo-option img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 3px solid transparent; cursor: pointer; }
+    .photo-option input:checked + img { border-color: #198754; }
+    .photo-option small { display: block; font-size: .75rem; line-height: 1.2; }
+    #uploadPreview, #urlPreview { max-height: 160px; border-radius: 6px; }
   </style>
 </head>
 <body>
@@ -35,69 +42,318 @@
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
   </div>
 
-  <div class="section-card">
-    <div class="card-header bg-primary text-white">Send a promotional broadcast</div>
+  <div th:if="${selected == null}" class="alert alert-warning">
+    No active message type yet. Add one under <a href="#message-types">Message types</a> below.
+  </div>
+
+  <form th:if="${selected != null}" id="sendForm" th:action="@{/admin/marketing/send}" method="post"
+        enctype="multipart/form-data" th:data-title="${selected.title}">
+    <input type="hidden" name="campaignId" th:value="${selected.id}">
+
+    <div class="section-card">
+      <div class="card-header bg-primary text-white">1. Choose the message</div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="list-group">
+              <a th:each="c : ${activeCampaigns}" th:href="@{/admin/marketing(campaign=${c.id})}"
+                 th:classappend="${c.id == selected.id} ? 'active'" class="list-group-item list-group-item-action">
+                <div class="fw-semibold" th:text="${c.title}">Title</div>
+                <small th:text="${c.buttonLayout.label}">buttons</small>
+              </a>
+            </div>
+          </div>
+          <div class="col-md-8">
+            <div class="text-muted small mb-1">
+              Meta template <code th:text="${selected.templateName}">name</code>
+              (<span th:text="${selected.languageCode}">en</span>) with buttons:
+              <span th:text="${selected.buttonLayout.label}">layout</span>
+            </div>
+            <div class="body-preview" th:if="${selected.bodyPreview != null}" th:text="${selected.bodyPreview}"></div>
+            <div class="text-muted small" th:if="${selected.bodyPreview == null}">
+              No text preview saved. The wording is whatever Meta approved for this template.
+            </div>
+            <div class="form-text">{{1}} becomes each customer's first name. The wording is fixed by Meta; only the photo changes per send.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="card-header bg-primary text-white">2. Choose the photo</div>
+      <div class="card-body">
+        <div class="btn-group mb-3" role="group">
+          <input type="radio" class="btn-check" name="photoSource" id="srcGallery" value="gallery"
+                 th:checked="${defaultInGallery}">
+          <label class="btn btn-outline-success" for="srcGallery">Website photo</label>
+          <input type="radio" class="btn-check" name="photoSource" id="srcUpload" value="upload">
+          <label class="btn btn-outline-success" for="srcUpload">Upload from this device</label>
+          <input type="radio" class="btn-check" name="photoSource" id="srcUrl" value="url"
+                 th:checked="${!defaultInGallery}">
+          <label class="btn btn-outline-success" for="srcUrl">Paste a link</label>
+        </div>
+
+        <div class="photo-pane" data-source="gallery">
+          <div th:each="g : ${photoGroups}" class="mb-3">
+            <div class="fw-semibold small mb-1" th:text="${g.key}">Group</div>
+            <div class="photo-grid">
+              <label th:each="p : ${g.value}" class="photo-option">
+                <input type="radio" name="galleryUrl" th:value="${p.url}"
+                       th:checked="${p.url == selected.defaultImageUrl}">
+                <img th:src="${p.thumbUrl}" th:alt="${p.label}" loading="lazy">
+                <small th:text="${p.label}">label</small>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="photo-pane" data-source="upload">
+          <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/jpeg,image/png">
+          <div class="form-text">JPEG or PNG, up to 5 MB. Sent to WhatsApp once and reused for every customer.</div>
+          <img id="uploadPreview" class="mt-2" alt="" hidden>
+        </div>
+
+        <div class="photo-pane" data-source="url">
+          <input type="url" name="imageUrl" id="imageUrl" class="form-control" th:value="${selected.defaultImageUrl}"
+                 placeholder="https://www.tranchebakery.in/Images/...jpg">
+          <div class="form-text">Must be a public https:// link to a JPEG or PNG.</div>
+          <img id="urlPreview" class="mt-2" alt="" hidden>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="card-header bg-primary text-white">3. Choose the customers</div>
+      <div class="card-body">
+        <p class="text-muted small">
+          Only customers who have ordered before are listed; opted-out customers cannot be ticked.
+          Customers who already got this message are left unticked.
+        </p>
+        <div th:if="${customers.isEmpty()}" class="text-muted">No customers have ordered yet.</div>
+        <div th:unless="${customers.isEmpty()}">
+          <div class="d-flex flex-wrap gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-select="all">Select all</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-select="none">Select none</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-select="unsent">Not sent yet</button>
+            <span class="ms-auto align-self-center"><strong id="selectedCount">0</strong> selected</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead>
+                <tr>
+                  <th style="width:3rem;"></th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Since</th>
+                  <th>Promotions</th>
+                  <th>Last got this message</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr th:each="c : ${customers}" th:with="last=${lastSent[c.id]}">
+                  <td>
+                    <input th:if="${c.marketingOptIn}" type="checkbox" class="recipient form-check-input"
+                           name="customerIds" th:value="${c.id}" th:checked="${last == null}"
+                           th:data-sent="${last != null}">
+                    <span th:unless="${c.marketingOptIn}" class="text-muted">-</span>
+                  </td>
+                  <td th:text="${c.name != null ? c.name : '-'}"></td>
+                  <td th:text="${c.phone}"></td>
+                  <td th:text="${#temporals.format(c.createdAt, 'd MMM yyyy')}"></td>
+                  <td>
+                    <span th:if="${c.marketingOptIn}" class="badge bg-success">Opted in</span>
+                    <span th:unless="${c.marketingOptIn}" class="badge bg-secondary">Opted out</span>
+                  </td>
+                  <td>
+                    <span th:if="${last != null}" class="badge bg-warning text-dark"
+                          th:text="${'Sent ' + #temporals.format(last, 'd MMM yyyy')}">Sent</span>
+                    <span th:if="${last == null}" class="text-muted small">Not yet</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-success btn-lg">Send broadcast</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="section-card" id="message-types">
+    <div class="card-header bg-secondary text-white">Message types</div>
     <div class="card-body">
-      <p class="text-muted">
-        Sends the approved marketing template
-        <code th:text="${templateName}">new_millet_loaf</code>
-        (first name + image + "Order now" / "Stop promotions" buttons) to the customers you tick below.
-        Only customers who have <strong>ordered before</strong> and <strong>not opted out</strong> are shown with a checkbox.
+      <p class="text-muted small">
+        Each message type is one WhatsApp template. First create it in WhatsApp Manager
+        (category <strong>Marketing</strong>, header <strong>Image</strong>, body using <code>{{1}}</code> for the first name,
+        buttons in the order shown in the layout). Add it here once Meta approves it, using exactly the same template name.
       </p>
 
-      <form th:action="@{/admin/marketing/send}" method="post"
-            onsubmit="return confirm('Send the promotional message to the selected customers?');">
-        <div class="row g-2 align-items-end mb-3">
-          <div class="col-md-8">
-            <label class="form-label">Header image URL (public link to the bread photo)</label>
-            <input type="url" name="imageUrl" class="form-control" th:value="${imageUrl}"
-                   placeholder="https://tranchebakery.in/Images/...jpg">
-            <div class="form-text">Change this anytime to swap the picture — no Meta re-approval needed.</div>
+      <details th:each="c : ${campaigns}" class="border rounded p-2 mb-2">
+        <summary>
+          <span th:text="${c.title}">Title</span>
+          <code class="ms-2" th:text="${c.templateName}">name</code>
+          <span th:unless="${c.active}" class="badge bg-secondary ms-2">Hidden</span>
+        </summary>
+        <form th:action="@{/admin/marketing/campaigns/{id}(id=${c.id})}" method="post" class="row g-2 mt-1">
+          <div class="col-md-4">
+            <label class="form-label small">Name (for you)</label>
+            <input name="title" class="form-control form-control-sm" th:value="${c.title}" required maxlength="100">
           </div>
-          <div class="col-md-4 text-md-end">
-            <button type="submit" class="btn btn-success btn-lg">📣 Send broadcast</button>
+          <div class="col-md-4">
+            <label class="form-label small">Meta template name</label>
+            <input name="templateName" class="form-control form-control-sm" th:value="${c.templateName}" required
+                   pattern="[a-z0-9_]+" maxlength="100">
           </div>
-        </div>
+          <div class="col-md-2">
+            <label class="form-label small">Language</label>
+            <input name="languageCode" class="form-control form-control-sm" th:value="${c.languageCode}" required maxlength="10">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">Buttons</label>
+            <select name="buttonLayout" class="form-select form-select-sm">
+              <option th:each="l : ${layouts}" th:value="${l.name()}" th:text="${l.label}"
+                      th:selected="${l == c.buttonLayout}"></option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small">Message text (copy of the approved template, for preview only)</label>
+            <textarea name="bodyPreview" class="form-control form-control-sm" rows="4" maxlength="1024"
+                      th:text="${c.bodyPreview}"></textarea>
+          </div>
+          <div class="col-md-9">
+            <label class="form-label small">Default photo link</label>
+            <input type="url" name="defaultImageUrl" class="form-control form-control-sm" th:value="${c.defaultImageUrl}" maxlength="500">
+          </div>
+          <div class="col-md-3 d-flex align-items-end gap-3">
+            <div class="form-check">
+              <input type="checkbox" name="active" value="true" class="form-check-input" th:id="${'active' + c.id}"
+                     th:checked="${c.active}">
+              <label class="form-check-label small" th:for="${'active' + c.id}">Show for sending</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Save</button>
+          </div>
+        </form>
+      </details>
 
-        <div th:if="${customers.isEmpty()}" class="text-muted">No customers have ordered yet.</div>
-        <div th:unless="${customers.isEmpty()}" class="table-responsive">
-          <table class="table table-hover align-middle">
-            <thead>
-              <tr>
-                <th style="width:3rem;"><input type="checkbox" id="selectAll" onclick="toggleAll(this)"></th>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Since</th>
-                <th>Promotions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr th:each="c : ${customers}">
-                <td>
-                  <input th:if="${c.marketingOptIn}" type="checkbox" class="recipient"
-                         name="customerIds" th:value="${c.id}">
-                  <span th:unless="${c.marketingOptIn}" class="text-muted">—</span>
-                </td>
-                <td th:text="${c.name != null ? c.name : '—'}"></td>
-                <td th:text="${c.phone}"></td>
-                <td th:text="${#temporals.format(c.createdAt, 'd MMM yyyy')}"></td>
-                <td>
-                  <span th:if="${c.marketingOptIn}" class="badge bg-success">Opted in</span>
-                  <span th:unless="${c.marketingOptIn}" class="badge bg-secondary">Opted out</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </form>
+      <details class="border rounded p-2" th:open="${campaigns.isEmpty()}">
+        <summary class="fw-semibold">Add a message type</summary>
+        <form th:action="@{/admin/marketing/campaigns}" method="post" class="row g-2 mt-1">
+          <div class="col-md-4">
+            <label class="form-label small">Name (for you)</label>
+            <input name="title" class="form-control form-control-sm" required maxlength="100" placeholder="Christmas specials 2026">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small">Meta template name</label>
+            <input name="templateName" class="form-control form-control-sm" required pattern="[a-z0-9_]+" maxlength="100"
+                   placeholder="christmas_specials_2026">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">Language</label>
+            <input name="languageCode" class="form-control form-control-sm" value="en" required maxlength="10">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">Buttons</label>
+            <select name="buttonLayout" class="form-select form-select-sm">
+              <option th:each="l : ${layouts}" th:value="${l.name()}" th:text="${l.label}"></option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small">Message text (copy of the approved template, for preview only)</label>
+            <textarea name="bodyPreview" class="form-control form-control-sm" rows="4" maxlength="1024"></textarea>
+          </div>
+          <div class="col-md-9">
+            <label class="form-label small">Default photo link</label>
+            <input type="url" name="defaultImageUrl" class="form-control form-control-sm" maxlength="500">
+          </div>
+          <div class="col-md-3 d-flex align-items-end gap-3">
+            <div class="form-check">
+              <input type="checkbox" name="active" value="true" class="form-check-input" id="activeNew" checked>
+              <label class="form-check-label small" for="activeNew">Show for sending</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Add</button>
+          </div>
+        </form>
+      </details>
     </div>
   </div>
 </div>
 
 <script>
-  function toggleAll(src) {
-    document.querySelectorAll('.recipient').forEach(cb => cb.checked = src.checked);
-  }
+  (function () {
+    const form = document.getElementById('sendForm');
+    if (!form) return;
+    const MAX_UPLOAD = 5 * 1024 * 1024;
+    const boxes = Array.from(form.querySelectorAll('.recipient'));
+    const count = document.getElementById('selectedCount');
+    const fileInput = document.getElementById('imageFile');
+    const urlInput = document.getElementById('imageUrl');
+    const uploadPreview = document.getElementById('uploadPreview');
+    const urlPreview = document.getElementById('urlPreview');
+
+    function source() {
+      const checked = form.querySelector('input[name="photoSource"]:checked');
+      return checked ? checked.value : 'gallery';
+    }
+    function showSource() {
+      const current = source();
+      form.querySelectorAll('.photo-pane').forEach(pane => {
+        const on = pane.dataset.source === current;
+        pane.hidden = !on;
+        pane.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+      });
+    }
+    function updateCount() {
+      if (count) count.textContent = boxes.filter(b => b.checked).length;
+    }
+    function showUrlPreview() {
+      const value = urlInput.value.trim();
+      urlPreview.hidden = !value.startsWith('https://');
+      if (!urlPreview.hidden) urlPreview.src = value;
+    }
+
+    form.querySelectorAll('input[name="photoSource"]').forEach(r => r.addEventListener('change', showSource));
+    form.querySelectorAll('[data-select]').forEach(btn => btn.addEventListener('click', () => {
+      const mode = btn.dataset.select;
+      boxes.forEach(b => { b.checked = mode === 'all' || (mode === 'unsent' && b.dataset.sent !== 'true'); });
+      updateCount();
+    }));
+    boxes.forEach(b => b.addEventListener('change', updateCount));
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      uploadPreview.hidden = !file;
+      if (!file) return;
+      if (file.size > MAX_UPLOAD) {
+        alert('The photo must be 5 MB or smaller.');
+        fileInput.value = '';
+        uploadPreview.hidden = true;
+        return;
+      }
+      uploadPreview.src = URL.createObjectURL(file);
+    });
+    urlInput.addEventListener('input', showUrlPreview);
+
+    form.addEventListener('submit', event => {
+      const selected = boxes.filter(b => b.checked).length;
+      let problem = null;
+      if (selected === 0) problem = 'Select at least one customer to message.';
+      else if (source() === 'gallery' && !form.querySelector('input[name="galleryUrl"]:checked')) problem = 'Pick a website photo.';
+      else if (source() === 'upload' && !fileInput.files.length) problem = 'Choose a photo to upload.';
+      else if (source() === 'url' && !urlInput.value.trim().startsWith('https://')) problem = 'Enter a public https:// image link.';
+      if (problem) {
+        alert(problem);
+        event.preventDefault();
+        return;
+      }
+      if (!confirm('Send "' + form.dataset.title + '" to ' + selected + ' customer' + (selected === 1 ? '' : 's') + '?')) {
+        event.preventDefault();
+      }
+    });
+
+    showSource();
+    showUrlPreview();
+    updateCount();
+  })();
 </script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
