@@ -14,20 +14,29 @@ import com.tranche.bakery.order.OrderChannel;
 class AdminOrderViewTest {
 
     @Test
-    void webAddressWithoutPinDoesNotUseWhatsappCustomerCoordinates() {
+    void orderAtADifferentAddressDoesNotUseCustomerPin() {
         Order web = order(OrderChannel.WEB);
-        web.setDeliveryAddress("Independent website delivery address");
+        web.getCustomer().setDeliveryAddress("Hno 1, Sector 45");
+        web.setDeliveryAddress("Office, Cyber City");
         assertThat(view(web).mapsUrl()).isNull();
-        assertThat(view(web).savedPinUrl()).isEqualTo("https://maps.google.com/?q=28.450000,77.100000");
     }
 
     @Test
-    void webOrderWithoutAnyPinHasNoLocation() {
+    void orderAtTheSavedAddressUsesCustomerPinOnAnyChannel() {
+        for (OrderChannel channel : OrderChannel.values()) {
+            Order order = order(channel);
+            order.getCustomer().setDeliveryAddress("Hno 1, Sector 45");
+            order.setDeliveryAddress("  hno 1,\nSECTOR 45 ");
+            assertThat(view(order).mapsUrl()).isEqualTo("https://maps.google.com/?q=28.450000,77.100000");
+        }
+    }
+
+    @Test
+    void orderWithoutAnyPinHasNoLocation() {
         Order web = order(OrderChannel.WEB);
         web.getCustomer().setLocationLat(null);
         web.getCustomer().setLocationLng(null);
         assertThat(view(web).mapsUrl()).isNull();
-        assertThat(view(web).savedPinUrl()).isNull();
     }
 
     @Test
@@ -35,7 +44,6 @@ class AdminOrderViewTest {
         Order web = order(OrderChannel.WEB);
         web.setLocationLat(new BigDecimal("28.500000"));
         assertThat(view(web).mapsUrl()).isNull();
-        assertThat(view(web).savedPinUrl()).isNull();
         web.setLocationLat(null);
         web.setLocationLng(new BigDecimal("77.200000"));
         assertThat(view(web).mapsUrl()).isNull();
@@ -47,14 +55,12 @@ class AdminOrderViewTest {
         web.setLocationLat(new BigDecimal("28.500000"));
         web.setLocationLng(new BigDecimal("77.200000"));
         assertThat(view(web).mapsUrl()).isEqualTo("https://maps.google.com/?q=28.500000,77.200000");
-        assertThat(view(web).savedPinUrl()).isNull();
     }
 
     @Test
     void whatsappFallbackAndOrderPinPrecedenceAreUnchanged() {
         Order legacy = order(OrderChannel.WHATSAPP);
         assertThat(view(legacy).mapsUrl()).isEqualTo("https://maps.google.com/?q=28.450000,77.100000");
-        assertThat(view(legacy).savedPinUrl()).isNull();
         legacy.setLocationLat(new BigDecimal("28.500000"));
         legacy.setLocationLng(new BigDecimal("77.200000"));
         assertThat(view(legacy).mapsUrl()).isEqualTo("https://maps.google.com/?q=28.500000,77.200000");

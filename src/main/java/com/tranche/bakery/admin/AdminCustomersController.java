@@ -2,8 +2,8 @@ package com.tranche.bakery.admin;
 
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
+import com.tranche.bakery.customer.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +17,6 @@ import java.util.List;
 public class AdminCustomersController {
 
     private final CustomerRepository customerRepository;
-    private final JdbcTemplate jdbc;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, Model model) {
@@ -40,9 +39,6 @@ public class AdminCustomersController {
             return "redirect:/admin/customers";
         }
         model.addAttribute("customer", customer);
-        model.addAttribute("websiteAddress", jdbc.queryForList(
-                "SELECT address FROM web_customer_profiles WHERE customer_id=?", String.class, id)
-                .stream().findFirst().orElse(null));
         model.addAttribute("pinUrl", AdminOrderView.mapsUrl(customer));
         return "admin/customer-detail";
     }
@@ -62,8 +58,8 @@ public class AdminCustomersController {
 
         // Phone is the WhatsApp identity key. Only accept a change to a number not already
         // in use by another customer, so we never merge two people onto one conversation.
-        if (phone != null && !phone.isBlank() && !phone.trim().equals(customer.getPhone())) {
-            String newPhone = phone.trim();
+        String newPhone = PhoneNumbers.normalize(phone);
+        if (!newPhone.isEmpty() && !newPhone.equals(customer.getPhone())) {
             var clash = customerRepository.findByPhone(newPhone).orElse(null);
             if (clash != null && !clash.getId().equals(customer.getId())) {
                 redirectAttributes.addFlashAttribute("error",

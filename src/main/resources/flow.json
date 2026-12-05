@@ -2,7 +2,7 @@
   "initialState": "IDLE",
   "states": {
     "IDLE": {
-      "defaultResponse": "🛒 Order online at https://tranchebakery.in/breads.html — browse with photos, pick your delivery day, and pay in one go.\n\n_Or send *hi* to order here in chat._",
+      "defaultResponse": "\ud83d\uded2 Ordering has moved to our website: https://tranchebakery.in/breads.html\n\n_Send *hi* for your order status, delivery pin or to message us._",
       "transitions": [
         {
           "match": "hi",
@@ -19,11 +19,11 @@
     "MAIN_MENU": {
       "entryMessage": {
         "type": "buttons",
-        "body": "{greeting}Premium handmade breads, slow-fermented and baked fresh for each day's orders. Orders placed before *5 PM* are usually prepared for next-day delivery.\n\n🛒 *Order online at* https://tranchebakery.in/breads.html\nBrowse with photos, pick your delivery day, and pay — all in one place.\n\nHow can we help you today?\n\n_Send *hi* anytime to return to the main menu._",
+        "body": "{greeting}Premium handmade breads, slow-fermented and baked fresh for each day's orders. Orders placed before *5 PM* are usually prepared for next-day delivery.\n\n\ud83d\uded2 *Ordering has moved to our website* \u2014 browse with photos, pick your delivery day and pay in one go:\nhttps://tranchebakery.in/breads.html\n\nHere on WhatsApp you'll get your order updates, and you can check your order status or share your delivery pin.\n\nHow can we help you today?\n\n_Send *hi* anytime to return to the main menu._",
         "buttons": [
           {
             "id": "order",
-            "title": "Order in chat"
+            "title": "Order online"
           },
           {
             "id": "message",
@@ -31,7 +31,7 @@
           },
           {
             "id": "info",
-            "title": "Info"
+            "title": "Status & info"
           }
         ]
       },
@@ -745,7 +745,14 @@
     "MESSAGE_CONTACT": {
       "entryMessage": {
         "type": "text",
-        "body": "For questions, feedback, or a quick call, chat with our team directly here:\n\nhttps://wa.me/918796770308\n\nTap the link to open a chat. 🍞\n\n_To place an order, visit https://tranchebakery.in/breads.html — or send *hi* to order here._"
+        "body": "For questions, feedback, or a quick call, chat with our team directly here:\n\nhttps://wa.me/918796770308\n\nTap the link to open a chat. 🍞\n\n_To place an order, visit https://tranchebakery.in/breads.html_"
+      },
+      "autoTransition": "IDLE"
+    },
+    "ORDER_MOVED": {
+      "entryMessage": {
+        "type": "text",
+        "body": "\ud83d\uded2 *We've moved ordering to our website* \u2014 it's quicker and easier: browse with photos, choose your delivery day and pay in one go.\n\nhttps://tranchebakery.in/breads.html\n\n\ud83d\uddd3\ufe0f Weekly subscriptions: https://tranchebakery.in/subscribe.html\n\nYou'll still get your order updates here on WhatsApp. Send *hi* anytime to check your order status or share your delivery pin."
       },
       "autoTransition": "IDLE"
     },

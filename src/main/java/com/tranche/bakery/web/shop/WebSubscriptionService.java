@@ -66,6 +66,7 @@ public class WebSubscriptionService {
     private final MenuItemRepository menu;
     private final RazorpayService razorpay;
     private final AlertService alerts;
+    private final CustomerDefaults defaults;
     private final Clock clock;
     private final TransactionTemplate tx;
     @PersistenceContext private EntityManager entities;
@@ -73,10 +74,10 @@ public class WebSubscriptionService {
     public WebSubscriptionService(JdbcTemplate jdbc, WebCartService carts, CustomerSessionService sessions,
             CapacityLock capacity, SubscriptionCatalog catalog, SubscriptionService subscriptions,
             SubscriptionRepository repository, MenuItemRepository menu, RazorpayService razorpay,
-            AlertService alerts, Clock webAuthClock, PlatformTransactionManager transactionManager) {
+            AlertService alerts, CustomerDefaults defaults, Clock webAuthClock, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc; this.carts = carts; this.sessions = sessions; this.capacity = capacity;
         this.catalog = catalog; this.subscriptions = subscriptions; this.repository = repository;
-        this.menu = menu; this.razorpay = razorpay; this.alerts = alerts; this.clock = webAuthClock;
+        this.menu = menu; this.razorpay = razorpay; this.alerts = alerts; this.defaults = defaults; this.clock = webAuthClock;
         this.tx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
     }
 
@@ -190,9 +191,8 @@ public class WebSubscriptionService {
         // The webhook verifies the paid amount against this; web links never use payment test mode.
         sub.setGatewayChargedAmount(sub.getUpfrontAmount());
         sub = repository.save(sub);
-        // Only fills a blank name; names set on WhatsApp or by admin are never overwritten.
-        jdbc.update("UPDATE customers SET name=?, updated_at=now() WHERE id=? AND (name IS NULL OR TRIM(name)='')",
-                input.name(), customer.getId());
+        // The typed details become the customer's default; a changed address drops the old pin.
+        defaults.save(customer.getId(), input.name(), input.address(), input.delivery(), input.loaf());
         return new Dispatch(sub.getId(), sub.getUpfrontAmount(), input.name(), customer.getPhone(), sub.getCreatedAt());
     }
 

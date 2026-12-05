@@ -60,10 +60,10 @@ public class ShowOrderStatusAction implements FlowAction {
                     .ifPresentOrElse(
                             o -> whatsAppClient.sendText(phone,
                                     "\uD83C\uDF89 *Last order delivered!*\n\nOrder *" + ref(o) + "* was delivered.\n\n" +
-                                    "Order again at https://tranchebakery.in/breads.html \u2014 or send *hi* to order here."),
+                                    "Order again at https://tranchebakery.in/breads.html"),
                             () -> whatsAppClient.sendText(phone,
                                     "You don't have any active orders at the moment.\n\n" +
-                                    "Order anytime at https://tranchebakery.in/breads.html \u2014 or send *hi* to order here. \uD83E\uDD56"));
+                                    "Order anytime at https://tranchebakery.in/breads.html \uD83E\uDD56"));
             return;
         }
 
@@ -162,7 +162,7 @@ public class ShowOrderStatusAction implements FlowAction {
 
     private String statusLine(OrderStatus s) {
         return switch (s) {
-            case PENDING_CONFIRMATION -> "⏳ *Awaiting payment.*\nPlease complete payment and share the screenshot to confirm your order.";
+            case PENDING_CONFIRMATION -> "\u23f3 *Awaiting payment.*\nPlease complete payment to confirm your order.";
             case PAYMENT_SCREENSHOT_RECEIVED -> "📸 *Payment screenshot received.*\nWe're verifying it and will message you when the order is confirmed.";
             case PAYMENT_REVIEW_REQUIRED -> "🔎 *Payment verification in progress.*\nWe need a little more time to check the payment and will message you when it is confirmed.";
             case CONFIRMED            -> "✅ *Confirmed.*\nPayment received. We'll bake fresh and deliver in the morning.";

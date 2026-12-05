@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Explicit projections only: no shared-customer writes and no provider calls. */
+/** Explicit projections only and no provider calls. Profile details live on the one customer record. */
 @Service
 public class WebAccountService {
     private static final Set<String> PROFILE_FIELDS = Set.of("version", "name", "address", "deliveryPreference", "loafPreference");
@@ -59,12 +59,13 @@ public class WebAccountService {
     private final WebCartService carts;
     private final WebCheckoutService checkouts;
     private final CapacityLock capacity;
+    private final CustomerDefaults defaults;
     private final TransactionTemplate tx;
 
     public WebAccountService(JdbcTemplate jdbc, ObjectMapper mapper, WebCartService carts,
-            WebCheckoutService checkouts, CapacityLock capacity, PlatformTransactionManager manager) {
+            WebCheckoutService checkouts, CapacityLock capacity, CustomerDefaults defaults, PlatformTransactionManager manager) {
         this.jdbc = jdbc; this.mapper = mapper; this.carts = carts; this.checkouts = checkouts;
-        this.capacity = capacity; this.tx = new TransactionTemplate(Objects.requireNonNull(manager));
+        this.capacity = capacity; this.defaults = defaults; this.tx = new TransactionTemplate(Objects.requireNonNull(manager));
     }
 
     public record Profile(long version, String name, String address, String deliveryPreference, String loafPreference) { }
@@ -88,28 +89,29 @@ public class WebAccountService {
     public Profile profile(HttpServletRequest request) {
         return Objects.requireNonNull(tx.execute(status -> {
             var customer = carts.requireCustomer(request);
-            var rows = jdbc.query("""
-                    SELECT version,name,address,delivery_preference,loaf_preference
-                    FROM web_customer_profiles WHERE customer_id=?
+            var saved = jdbc.queryForObject("""
+                    SELECT profile_version,name,delivery_address,delivery_preference,loaf_preference
+                    FROM customers WHERE id=?
                     """, (rs, row) -> new Profile(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
                     customer.getId());
-            if (!rows.isEmpty()) return rows.get(0);
-            // WhatsApp keeps preferences on previous orders, not Customer. Read only
-            // accepted retail orders; never copy another customer's or a subscription's defaults.
-            var preferences = jdbc.query("""
-                    SELECT
-                    (SELECT delivery_preference FROM orders WHERE customer_id=? AND subscription_id IS NULL
-                     AND source='RETAIL' AND status NOT IN ('DRAFT','CANCELLED')
-                     AND delivery_preference IN ('GATE','DOOR','IN_PERSON') ORDER BY created_at DESC,id DESC LIMIT 1),
-                    (SELECT loaf_preference FROM orders WHERE customer_id=? AND subscription_id IS NULL
-                     AND source='RETAIL' AND status NOT IN ('DRAFT','CANCELLED')
-                     AND loaf_preference IN ('SLICED','WHOLE') ORDER BY created_at DESC,id DESC LIMIT 1)
-                    """, (rs, row) -> new Preferences(rs.getString(1), rs.getString(2)), customer.getId(), customer.getId());
-            var previous = preferences.isEmpty() ? new Preferences(null, null) : preferences.get(0);
-            // Suggestions are not persisted website defaults or consent.
-            return new Profile(0, suggestion(customer.getName(), 1, 100),
-                    suggestion(customer.getDeliveryAddress(), 10, 2000),
-                    previous.delivery() == null ? "" : previous.delivery(), previous.loaf() == null ? "" : previous.loaf());
+            String delivery = saved.deliveryPreference(), loaf = saved.loafPreference();
+            if (delivery == null || loaf == null) {
+                // Customers who only ordered on WhatsApp have preferences on previous orders, not Customer.
+                var preferences = jdbc.query("""
+                        SELECT
+                        (SELECT delivery_preference FROM orders WHERE customer_id=? AND subscription_id IS NULL
+                         AND source='RETAIL' AND status NOT IN ('DRAFT','CANCELLED')
+                         AND delivery_preference IN ('GATE','DOOR','IN_PERSON') ORDER BY created_at DESC,id DESC LIMIT 1),
+                        (SELECT loaf_preference FROM orders WHERE customer_id=? AND subscription_id IS NULL
+                         AND source='RETAIL' AND status NOT IN ('DRAFT','CANCELLED')
+                         AND loaf_preference IN ('SLICED','WHOLE') ORDER BY created_at DESC,id DESC LIMIT 1)
+                        """, (rs, row) -> new Preferences(rs.getString(1), rs.getString(2)), customer.getId(), customer.getId());
+                var previous = preferences.isEmpty() ? new Preferences(null, null) : preferences.get(0);
+                if (delivery == null) delivery = previous.delivery();
+                if (loaf == null) loaf = previous.loaf();
+            }
+            return new Profile(saved.version(), suggestion(saved.name(), 1, 100), suggestion(saved.address(), 10, 2000),
+                    delivery == null ? "" : delivery, loaf == null ? "" : loaf);
         }));
     }
 
@@ -128,21 +130,11 @@ public class WebAccountService {
 
     public Profile save(JsonNode body, HttpServletRequest request) {
         return Objects.requireNonNull(tx.execute(status -> {
-            var customer = carts.requireCustomer(request); // Serializes both first insert and subsequent CAS.
+            var customer = carts.requireCustomer(request); // Serializes concurrent saves.
             Profile input = profileInput(body);
-            int changed;
-            if (input.version() == 0) {
-                changed = jdbc.update("""
-                        INSERT INTO web_customer_profiles(customer_id,version,name,address,delivery_preference,loaf_preference)
-                        VALUES (?,1,?,?,?,?) ON CONFLICT(customer_id) DO NOTHING
-                        """, customer.getId(), input.name(), input.address(), input.deliveryPreference(), input.loafPreference());
-            } else {
-                changed = jdbc.update("""
-                        UPDATE web_customer_profiles SET version=version+1,name=?,address=?,delivery_preference=?,
-                        loaf_preference=?,updated_at=now() WHERE customer_id=? AND version=?
-                        """, input.name(), input.address(), input.deliveryPreference(), input.loafPreference(), customer.getId(), input.version());
-            }
-            if (changed != 1) throw new StorefrontProblemException(HttpStatus.CONFLICT, "PROFILE_CONFLICT",
+            if (!defaults.save(customer.getId(), input.version(), input.name(), input.address(),
+                    input.deliveryPreference(), input.loafPreference()))
+                throw new StorefrontProblemException(HttpStatus.CONFLICT, "PROFILE_CONFLICT",
                     "The profile changed. Reload it before saving your edits.");
             return new Profile(input.version() + 1, input.name(), input.address(), input.deliveryPreference(), input.loafPreference());
         }));

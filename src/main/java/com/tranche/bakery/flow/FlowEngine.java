@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.time.format.TextStyle;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -70,6 +71,15 @@ public class FlowEngine {
     // States where the customer has no in-progress order, so the contact shortcut may safely take over.
     private static final Set<String> RESTING_STATES = Set.of("IDLE", "MAIN_MENU");
 
+    // With chat ordering off, WhatsApp only shows status/info, takes pins, collects feedback and
+    // lets payments already in flight finish. Every other state answers with the website link.
+    private static final Set<String> READ_ONLY_STATES = Set.of(
+            "IDLE", "MAIN_MENU", "INFO_MENU", "HOURS_INFO", "ORDER_STATUS", "ABOUT", "VIEW_MENU",
+            "PIN_UPDATE", "PIN_UPDATE_SAVED", "MESSAGE_CONTACT", "FEEDBACK_REVIEW", "FEEDBACK_DETAIL",
+            "ORDER_MOVED", "PAYMENT_PENDING", "PAYMENT_RECEIVED", "SUB_PAYMENT", "LATE_PAYMENT_DATE",
+            "PAYMENT_ORDER_SELECT");
+    private static final String ORDER_MOVED = "ORDER_MOVED";
+
     // Appended when a mid-order customer types something unexpected, so the way to reach
     // a person (or restart) is always one tap away without disrupting the current step.
     private static final String HELP_HINT =
@@ -88,6 +98,9 @@ public class FlowEngine {
     private final List<FlowAction> actions;
     private final PlatformTransactionManager transactionManager;
     private final PaymentLinkRevocations revocations;
+
+    @Value("${bakery.whatsapp.ordering.enabled:false}")
+    private boolean orderingEnabled;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void handle(Customer customer, WhatsappConversation conversation,
@@ -183,8 +196,7 @@ public class FlowEngine {
                 conversation.setContext(new HashMap<>());
                 conversationRepository.save(conversation);
                 whatsAppClient.sendText(phone,
-                        "\u2705 Order cancelled.\n\nOrder anytime at https://tranchebakery.in/breads.html \u2014 "
-                                + "or send *hi* to order here. \uD83E\uDD56");
+                        "\u2705 Order cancelled.\n\nOrder anytime at https://tranchebakery.in/breads.html \uD83E\uDD56");
                 enterState(customer, conversation, "IDLE", input, messageType, rawMessage, postCommit);
             } else {
                 whatsAppClient.sendText(phone,
@@ -248,6 +260,10 @@ public class FlowEngine {
         // last subscription into a fresh cycle and go straight to payment. Arrives in any state (often an
         // out-of-window template reply at IDLE), so handle globally like the feedback buttons.
         if (input.trim().matches("renew_yes")) {
+            if (!orderingEnabled) {
+                enterState(customer, conversation, ORDER_MOVED, input, messageType, rawMessage, postCommit);
+                return;
+            }
             Optional<Subscription> renewed = subscriptionService.renewFrom(customer);
             if (renewed.isPresent()) {
                 Map<String, Object> subCtx = new HashMap<>();
@@ -269,6 +285,10 @@ public class FlowEngine {
         }
         // Typed "renew" — present the Renew-same / Change-plan offer for the last subscription.
         if (RENEW_PATTERN.matcher(input.trim()).matches() && isAtRestingPoint(conversation)) {
+            if (!orderingEnabled) {
+                enterState(customer, conversation, ORDER_MOVED, input, messageType, rawMessage, postCommit);
+                return;
+            }
             Subscription last = subscriptionRepository.findAllByCustomerIdOrderByCreatedAtDesc(customer.getId())
                     .stream().findFirst().orElse(null);
             if (last == null) {
@@ -301,8 +321,7 @@ public class FlowEngine {
             marketingService.optOut(customer);
             whatsAppClient.sendText(phone,
                     "Done — you won't get promotional messages from us anymore. You'll still get updates about your "
-                            + "orders. Order anytime at https://tranchebakery.in/breads.html, or send *hi* to "
-                            + "order here. \uD83E\uDD56");
+                            + "orders. Order anytime at https://tranchebakery.in/breads.html \uD83E\uDD56");
             return;
         }
 
@@ -349,6 +368,20 @@ public class FlowEngine {
         }
 
         String currentStateName = conversation.getState();
+        if (!orderingEnabled) {
+            // A customer caught mid-way through a chat order gets the website link instead.
+            if (currentStateName != null && !READ_ONLY_STATES.contains(currentStateName)) {
+                orderService.cancelDraftIfExists(customer);
+                conversation.setContext(new HashMap<>());
+                enterState(customer, conversation, ORDER_MOVED, input, messageType, rawMessage, postCommit);
+                return;
+            }
+            // A pin shared out of the blue is still the way customers set their delivery location.
+            if ("location".equals(messageType) && isAtRestingPoint(conversation)) {
+                currentStateName = "PIN_UPDATE";
+                conversation.setState(currentStateName);
+            }
+        }
         StateConfig stateConfig = flowLoader.getState(currentStateName);
 
         if (stateConfig == null) {
@@ -416,8 +449,8 @@ public class FlowEngine {
                                String input, String messageType, JsonNode rawMessage, List<Runnable> postCommit) {
         orderService.cancelDraftIfExists(customer);
         conversation.setContext(new HashMap<>());
-        String nextState = (customer.getName() == null || customer.getName().isBlank()) ? "NAME_COLLECT" : "MAIN_MENU";
-        enterState(customer, conversation, nextState, input, messageType, rawMessage, postCommit);
+        boolean askName = orderingEnabled && (customer.getName() == null || customer.getName().isBlank());
+        enterState(customer, conversation, askName ? "NAME_COLLECT" : "MAIN_MENU", input, messageType, rawMessage, postCommit);
     }
 
     // Only nudges customers who are mid-order; at a resting point (IDLE/MAIN_MENU)
@@ -433,6 +466,11 @@ public class FlowEngine {
     private void enterState(Customer customer, WhatsappConversation conversation,
                             String stateName, String input, String messageType, JsonNode rawMessage,
                             List<Runnable> postCommit) {
+        if (!orderingEnabled && !READ_ONLY_STATES.contains(stateName)) {
+            orderService.cancelDraftIfExists(customer);
+            conversation.setContext(new HashMap<>());
+            stateName = ORDER_MOVED;
+        }
         conversation.setState(stateName);
         conversationRepository.save(conversation);
 

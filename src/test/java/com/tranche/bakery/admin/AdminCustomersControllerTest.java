@@ -30,26 +30,22 @@ class AdminCustomersControllerTest {
     }
 
     @Test
-    void detailShowsWebsiteAddressAndWhatsappPin() {
+    void detailShowsWhatsappPin() {
         Customer c = new Customer();
         c.setPhone("919810000001");
         c.setName("Web Only");
         c.setLocationLat(new BigDecimal("28.450000"));
         c.setLocationLng(new BigDecimal("77.100000"));
         c = customerRepository.save(c);
-        jdbc.update("""
-                INSERT INTO web_customer_profiles(customer_id,version,name,address,delivery_preference,loaf_preference)
-                VALUES (?,1,'Web Only','Hno 1, Sector 45','IN_PERSON','SLICED')""", c.getId());
 
         var model = new ExtendedModelMap();
         assertThat(controller.detail(c.getId(), model, new RedirectAttributesModelMap())).isEqualTo("admin/customer-detail");
 
-        assertThat(model.get("websiteAddress")).isEqualTo("Hno 1, Sector 45");
         assertThat(model.get("pinUrl")).isEqualTo("https://maps.google.com/?q=28.450000,77.100000");
     }
 
     @Test
-    void detailWithoutWebProfileOrPinLeavesBothEmpty() {
+    void detailWithoutPinLeavesItEmpty() {
         Customer c = new Customer();
         c.setPhone("919810000002");
         c = customerRepository.save(c);
@@ -57,7 +53,17 @@ class AdminCustomersControllerTest {
         var model = new ExtendedModelMap();
         controller.detail(c.getId(), model, new RedirectAttributesModelMap());
 
-        assertThat(model.get("websiteAddress")).isNull();
         assertThat(model.get("pinUrl")).isNull();
+    }
+
+    @Test
+    void phoneEditIsNormalizedToCountryCodeForm() {
+        Customer c = new Customer();
+        c.setPhone("919810000003");
+        c = customerRepository.save(c);
+
+        controller.update(c.getId(), "Typo Fix", "98100 00004", null, null, new RedirectAttributesModelMap());
+
+        assertThat(customerRepository.findById(c.getId()).orElseThrow().getPhone()).isEqualTo("919810000004");
     }
 }

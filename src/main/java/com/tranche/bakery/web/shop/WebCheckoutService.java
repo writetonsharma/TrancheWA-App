@@ -50,6 +50,7 @@ public class WebCheckoutService {
     private final CapacityLock capacity;
     private final RazorpayService razorpay;
     private final OrderNumberGenerator numbers;
+    private final CustomerDefaults defaults;
     private final Clock clock;
     private final TransactionTemplate tx;
     private final SecureRandom random = new SecureRandom();
@@ -57,11 +58,11 @@ public class WebCheckoutService {
 
     public WebCheckoutService(JdbcTemplate jdbc, ObjectMapper mapper, WebCartService carts,
             StorefrontCatalogService catalog, PromoCodeRepository promoCodes,
-            CapacityLock capacity, RazorpayService razorpay, OrderNumberGenerator numbers,
+            CapacityLock capacity, RazorpayService razorpay, OrderNumberGenerator numbers, CustomerDefaults defaults,
             Clock webAuthClock, PlatformTransactionManager transactionManager,
             @Value("${bakery.order.cutoff-hour:17}") int cutoffHour) {
         this.jdbc = jdbc; this.mapper = mapper; this.carts = carts; this.catalog = catalog;
-        this.promoCodes = promoCodes; this.capacity = capacity;
+        this.promoCodes = promoCodes; this.capacity = capacity; this.defaults = defaults;
         this.razorpay = razorpay; this.numbers = numbers; this.clock = webAuthClock;
         this.tx = new TransactionTemplate(Objects.requireNonNull(transactionManager)); this.cutoffHour = cutoffHour;
     }
@@ -209,9 +210,12 @@ public class WebCheckoutService {
                 quote.creditApplied(), quote.date(), input.address(), input.delivery(), input.loaf(), promoCode));
         jdbc.update("UPDATE orders SET order_number=? WHERE id=?",
                 numbers.generate(orderId, LocalDateTime.ofInstant(clock.instant(), IST)), orderId);
-        // Only fills a blank name; names set on WhatsApp or by admin are never overwritten.
-        jdbc.update("UPDATE customers SET name=?, updated_at=now() WHERE id=? AND (name IS NULL OR TRIM(name)='')",
-                input.name(), customer.getId());
+        // The typed details become the customer's default; a changed address drops the old pin.
+        defaults.save(customer.getId(), input.name(), input.address(), input.delivery(), input.loaf());
+        jdbc.update("""
+                UPDATE orders o SET location_lat=c.location_lat, location_lng=c.location_lng
+                FROM customers c WHERE o.id=? AND c.id=o.customer_id
+                """, orderId);
         for (var line : quote.lines()) jdbc.update("""
                 INSERT INTO order_items(order_id,menu_item_id,quantity,unit_price,subtotal) VALUES (?,?,?,?,?)
                 """, orderId, line.itemId(), line.quantity(), line.unitPrice(), line.lineTotal());

@@ -35,6 +35,6 @@ public class AuthCrypto {
         // Website-only Indian shorthand; explicit '+' always denotes an international number.
         if (value == null || !value.matches("\\+?[1-9][0-9]{7,14}")) return null;
         if (value.startsWith("+")) return value.substring(1);
-        return value.length() == 10 ? "91" + value : value;
+        return com.tranche.bakery.customer.PhoneNumbers.normalize(value);
     }
 }

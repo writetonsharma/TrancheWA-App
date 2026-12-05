@@ -212,7 +212,7 @@ class WebAccountHttpTest {
         assertThat(seeded.path("address").asText()).isEqualTo(ADDRESS);
         assertThat(seeded.path("deliveryPreference").asText()).isEmpty();
         assertThat(seeded.path("loafPreference").asText()).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isZero();
+        assertThat(profileVersion()).isZero();
         var recovery = call(get("/api/account/checkout"), owner, false, 200);
         fields(recovery, "checkout");
         assertThat(recovery.path("checkout").isNull()).isTrue();
@@ -244,27 +244,28 @@ class WebAccountHttpTest {
             assertThat(history.path("orders").get(0).path("id").asText()).isEqualTo(accepted.id());
             assertThat(detail(accepted, owner)).isEqualTo(historical);
             assertThat(jdbc.queryForMap("SELECT name,delivery_address FROM customers WHERE id=?", owner.customerId())).isEqualTo(shared);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isZero();
+            assertThat(profileVersion()).isZero();
             // Fill omitted fields and preferences by explicit consent; GET itself never saved.
             var edits = (ObjectNode) suggestions.deepCopy();
             if (edits.path("name").asText().isEmpty()) edits.put("name", "Edited Name");
             if (edits.path("address").asText().isEmpty()) edits.put("address", ADDRESS);
             edits.put("deliveryPreference", "GATE").put("loafPreference", "WHOLE");
             assertThat(save(edits, owner, 200).path("version").asLong()).isEqualTo(1);
-            assertThat(jdbc.queryForMap("SELECT name,delivery_address FROM customers WHERE id=?", owner.customerId())).isEqualTo(shared);
-            jdbc.update("DELETE FROM web_customer_profiles WHERE customer_id=?", owner.customerId());
+            assertThat(jdbc.queryForMap("SELECT name,delivery_address FROM customers WHERE id=?", owner.customerId()))
+                    .isEqualTo(java.util.Map.of("name", edits.path("name").asText(), "delivery_address", edits.path("address").asText()));
+            jdbc.update("UPDATE customers SET profile_version=0,delivery_preference=NULL,loaf_preference=NULL WHERE id=?", owner.customerId());
         }
         verifyNoInteractions(razorpay, notifier);
     }
 
-    @Test void savingIsSeparateConsentAndCannotModifySharedCustomerOrExistingSnapshot() throws Exception {
+    @Test void savingUpdatesTheOneCustomerRecordButNeverExistingOrders() throws Exception {
         jdbc.update("""
                 UPDATE customers SET name='Shared Name',delivery_address='Shared old address',pricing_override=175,
                 location_lat=28.45,location_lng=77.02,marketing_opt_in=false WHERE id=?
                 """, owner.customerId());
-        var shared = jdbc.queryForMap("""
-                SELECT name,delivery_address,phone,pricing_override,location_lat,location_lng,marketing_opt_in,
-                free_delivery,credit_balance,subscription_eligible FROM customers WHERE id=?
+        var untouched = jdbc.queryForMap("""
+                SELECT phone,pricing_override,marketing_opt_in,free_delivery,credit_balance,subscription_eligible
+                FROM customers WHERE id=?
                 """, owner.customerId());
         Attempt accepted = seed(owner);
         var before = detail(accepted, owner);
@@ -275,14 +276,27 @@ class WebAccountHttpTest {
         assertThat(saved.path("name").asText()).isEqualTo("Website Name");
         assertThat(saved.path("address").asText()).isEqualTo(ADDRESS);
         assertThat(call(get("/api/account/profile"), session(owner.customerId()), false, 200)).isEqualTo(saved);
+        var customer = jdbc.queryForMap("""
+                SELECT name,delivery_address,delivery_preference,loaf_preference,location_lat,location_lng
+                FROM customers WHERE id=?""", owner.customerId());
+        assertThat(customer.get("name")).isEqualTo("Website Name");
+        assertThat(customer.get("delivery_address")).isEqualTo(ADDRESS);
+        assertThat(customer.get("delivery_preference")).isEqualTo("GATE");
+        assertThat(customer.get("loaf_preference")).isEqualTo("WHOLE");
+        // The old pin belonged to the old address.
+        assertThat(customer.get("location_lat")).isNull();
+        assertThat(customer.get("location_lng")).isNull();
         assertThat(jdbc.queryForMap("""
-                SELECT name,delivery_address,phone,pricing_override,location_lat,location_lng,marketing_opt_in,
-                free_delivery,credit_balance,subscription_eligible FROM customers WHERE id=?
-                """, owner.customerId())).isEqualTo(shared);
+                SELECT phone,pricing_override,marketing_opt_in,free_delivery,credit_balance,subscription_eligible
+                FROM customers WHERE id=?
+                """, owner.customerId())).isEqualTo(untouched);
         assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?", accepted.orderId())).isEqualTo(order);
         assertThat(detail(accepted, owner)).isEqualTo(before);
         problem(save(profile(0), owner, 409), "PROFILE_CONFLICT");
-        assertThat(save(profile(1), owner, 200).path("version").asLong()).isEqualTo(2);
+        jdbc.update("UPDATE customers SET location_lat=28.46,location_lng=77.03 WHERE id=?", owner.customerId());
+        assertThat(save(profile(1).put("address", " flat 42,  ACCOUNT lane, gurugram "), owner, 200).path("version").asLong()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT location_lat FROM customers WHERE id=?", BigDecimal.class, owner.customerId()))
+                .as("same address keeps its pin").isEqualByComparingTo("28.46");
         assertThat(call(get("/api/account/profile"), browser(), false, 200).path("version").asLong()).isZero();
         verifyNoInteractions(razorpay, notifier);
     }
@@ -307,11 +321,11 @@ class WebAccountHttpTest {
         invalid.add(valid.deepCopy().put("customerId", owner.customerId()).toString());
         for (String body : invalid)
             problem(call(put("/api/account/profile").contentType("application/json").content(body), owner, true, 400), "INVALID_REQUEST");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isZero();
+        assertThat(profileVersion()).isZero();
         var boundary = profile(0).put("name", "x".repeat(100)).put("address", "x".repeat(2000))
                 .put("deliveryPreference", "IN_PERSON").put("loafPreference", "SLICED");
         save(boundary, owner, 200);
-        jdbc.update("UPDATE web_customer_profiles SET version=9007199254740990 WHERE customer_id=?", owner.customerId());
+        jdbc.update("UPDATE customers SET profile_version=9007199254740990 WHERE id=?", owner.customerId());
         assertThat(save(profile(9_007_199_254_740_990L).put("deliveryPreference", "DOOR"), owner, 200)
                 .path("version").asLong()).isEqualTo(9_007_199_254_740_991L);
         problem(save(profile(9_007_199_254_740_991L), owner, 400), "INVALID_REQUEST");
@@ -321,7 +335,7 @@ class WebAccountHttpTest {
         race(0);
         race(1);
         assertThat(call(get("/api/account/profile"), owner, false, 200).path("version").asLong()).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isEqualTo(1);
+        assertThat(profileVersion()).isEqualTo(2);
     }
 
     private void race(long version) throws Exception {
@@ -624,13 +638,14 @@ class WebAccountHttpTest {
         verifyNoInteractions(razorpay, notifier);
     }
 
-    @Test void realCheckoutNeverImplicitlyCreatesOrEditsSavedDefaults() throws Exception {
+    @Test void realCheckoutMakesTypedDetailsTheDefaultAndStampsTheSavedPin() throws Exception {
         when(razorpay.isGatewayMode()).thenReturn(true);
         when(razorpay.isConfigured()).thenReturn(true);
         when(razorpay.webhookConfigured()).thenReturn(true);
         when(razorpay.createPaymentLink(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new RazorpayService.PaymentLink("plink_account_checkout", "https://rzp.io/i/account"));
         var saved = save(profile(0), owner, 200);
+        jdbc.update("UPDATE customers SET location_lat=28.45,location_lng=77.02 WHERE id=?", owner.customerId());
         var cart = mapper.createObjectNode().put("version", 0).put("date", date.toString());
         cart.putArray("lines").addObject().put("itemId", itemId).put("quantity", 1);
         call(put("/api/cart").contentType("application/json").content(cart.toString()), owner, true, 200);
@@ -639,7 +654,16 @@ class WebAccountHttpTest {
                 .put("quoteToken", prepared.path("quoteToken").asText()).put("name", "Checkout different name")
                 .put("address", "Different checkout address, Gurugram").put("deliveryPreference", "DOOR").put("loafPreference", "SLICED");
         var accepted = call(post("/api/checkout").contentType("application/json").content(input.toString()), owner, true, 200);
-        assertThat(call(get("/api/account/profile"), owner, false, 200)).isEqualTo(saved);
+        var profile = call(get("/api/account/profile"), owner, false, 200);
+        assertThat(profile.path("version").asLong()).isEqualTo(saved.path("version").asLong() + 1);
+        assertThat(profile.path("name").asText()).isEqualTo("Checkout different name");
+        assertThat(profile.path("address").asText()).isEqualTo("Different checkout address, Gurugram");
+        assertThat(profile.path("deliveryPreference").asText()).isEqualTo("DOOR");
+        assertThat(profile.path("loafPreference").asText()).isEqualTo("SLICED");
+        long orderId = jdbc.queryForObject("SELECT order_id FROM web_checkout_attempts WHERE id=?", Long.class, accepted.path("id").asText());
+        // A new address has no pin yet, on the order or the customer.
+        assertThat(jdbc.queryForObject("SELECT location_lat FROM orders WHERE id=?", BigDecimal.class, orderId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT location_lat FROM customers WHERE id=?", BigDecimal.class, owner.customerId())).isNull();
         var recovered = call(get("/api/account/checkout"), owner, false, 200).path("checkout");
         assertThat(recovered.path("id")).isEqualTo(accepted.path("id"));
         assertThat(recovered.path("fulfillment").path("name").asText()).isEqualTo("Checkout different name");
@@ -651,10 +675,8 @@ class WebAccountHttpTest {
         verify(razorpay, never()).cancelPaymentLink(any());
     }
 
-    @Test void deletingCustomerCascadesWebsiteDefaults() throws Exception {
-        save(profile(0), owner, 200);
-        jdbc.update("DELETE FROM customers WHERE id=?", owner.customerId());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isZero();
+    private long profileVersion() {
+        return jdbc.queryForObject("SELECT profile_version FROM customers WHERE id=?", Long.class, owner.customerId());
     }
 
         private HttpResponse<String> wire(String method, String path, JsonNode body) throws Exception {
@@ -744,12 +766,19 @@ class WebAccountHttpTest {
                 .isEqualTo(location);
         call(get("/api/account/location").header("Origin", "https://evil.example"), owner, false, 403);
         call(put("/api/account/location").contentType("application/json").content("{}"), owner, true, 405);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM web_customer_profiles WHERE customer_id=?", Integer.class, owner.customerId())).isZero();
+        assertThat(profileVersion()).isZero();
         var saved = save(profile(0), owner, 200);
         assertThat(call(get("/api/account/profile"), owner, false, 200)).isEqualTo(saved);
-        assertThat(call(get("/api/account/location"), owner, false, 200)).isEqualTo(location);
+        // Saving a new address on the website retires the pin that belonged to the old one.
+        var cleared = call(get("/api/account/location"), owner, false, 200);
+        assertThat(cleared.path("latitude").isNull()).isTrue();
         var after = jdbc.queryForMap("SELECT * FROM customers WHERE id=?", owner.customerId());
         after.remove("last_web_activity_at");
+        for (String changed : List.of("name", "delivery_address", "delivery_preference", "loaf_preference",
+                "location_lat", "location_lng", "profile_version", "updated_at")) {
+            after.remove(changed);
+            shared.remove(changed);
+        }
         assertThat(after).isEqualTo(shared);
         assertThat(jdbc.queryForMap("SELECT * FROM orders WHERE id=?", previous.orderId())).isEqualTo(order);
         verifyNoInteractions(razorpay, notifier);

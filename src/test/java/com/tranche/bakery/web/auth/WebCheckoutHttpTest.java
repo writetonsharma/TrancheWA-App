@@ -502,9 +502,10 @@ class WebCheckoutHttpTest {
         assertThat(payment.get("gateway_link_url")).isEqualTo(stored.get("provider_url"));
         assertThat(jdbc.queryForObject("SELECT quantity FROM order_items WHERE order_id=?", Integer.class, orderId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT unit_price FROM order_items WHERE order_id=?", BigDecimal.class, orderId)).isEqualByComparingTo("200");
+        // Checkout details become the customer's one saved default.
         assertThat(jdbc.queryForObject("SELECT delivery_address FROM customers WHERE id=?", String.class, owner.customerId()))
-                .isEqualTo("Original profile address");
-        assertThat(jdbc.queryForObject("SELECT name FROM customers WHERE id=?", String.class, owner.customerId())).isEqualTo("Profile Name");
+                .isEqualTo(ADDRESS);
+        assertThat(jdbc.queryForObject("SELECT name FROM customers WHERE id=?", String.class, owner.customerId())).isEqualTo("Checkout Snapshot Name");
         cart(owner, 1, 3);
         jdbc.update("UPDATE menu_items SET price=300 WHERE id=?", itemId);
         jdbc.update("UPDATE customers SET name='Later profile',delivery_address='Later profile address' WHERE id=?", owner.customerId());

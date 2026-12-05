@@ -47,7 +47,7 @@ public class CutoffJob {
 
     private static final String CUTOFF_MESSAGE =
             "⏰ A gentle note — it's 5 PM and your order is still incomplete, so it has been set aside for today.\n\n" +
-            "Whenever you're ready, simply send *hi* to start fresh. We'd love to bake for you! 🥖";
+            "Whenever you're ready, order anytime at https://tranchebakery.in/breads.html \u2014 we'd love to bake for you! \uD83E\uDD56";
 
     @Scheduled(cron = "0 0 ${bakery.order.cutoff-hour} * * *", zone = "Asia/Kolkata")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

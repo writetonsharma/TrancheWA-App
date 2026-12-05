@@ -34,8 +34,7 @@ public class OfferPinForUpcomingOrderAction implements FlowAction {
     @Override
     public String getName() { return "OFFER_PIN_FOR_UPCOMING_ORDER"; }
 
-    // A web order never inherits the customer's default pin, so ask before copying the new pin
-    // onto it — the delivery address on that order may not be the one just pinned.
+    // Orders placed before this pin was shared have none, so offer to copy it onto them.
     @Override
     public void execute(ActionContext ctx) {
         Customer customer = ctx.getCustomer();

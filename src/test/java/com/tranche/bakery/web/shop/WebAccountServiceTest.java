@@ -44,17 +44,17 @@ class WebAccountServiceTest {
             customer.setDeliveryAddress(legacy[1]);
             when(carts.requireCustomer(request)).thenReturn(customer);
             when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-            when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L)))
-                    .thenReturn(List.of());
+            when(jdbc.queryForObject(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L)))
+                    .thenReturn(new WebAccountService.Profile(0, legacy[0], legacy[1], null, null));
             var service = new WebAccountService(jdbc, new ObjectMapper(), carts,
-                    mock(WebCheckoutService.class), mock(CapacityLock.class), manager);
+                    mock(WebCheckoutService.class), mock(CapacityLock.class), mock(CustomerDefaults.class), manager);
 
             assertThat(service.profile(request)).isEqualTo(new WebAccountService.Profile(0, legacy[2], legacy[3], "", ""));
             assertThat(customer.getName()).isEqualTo(legacy[0]);
             assertThat(customer.getDeliveryAddress()).isEqualTo(legacy[1]);
-            verify(jdbc).query(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L));
+            verify(jdbc).queryForObject(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L));
             verify(jdbc).query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), eq(7L), eq(7L));
-            verifyNoMoreInteractions(jdbc); // No profile INSERT/UPDATE or shared-customer write.
+            verifyNoMoreInteractions(jdbc); // Reading never writes the customer.
             verify(carts).requireCustomer(request);
             verifyNoMoreInteractions(carts);
         }
