@@ -65,6 +65,11 @@ public class Order {
     @Enumerated(EnumType.STRING)
     private SellerProfileType sellerProfile = SellerProfileType.COMPANY;
 
+    // How an unpaid commercial invoice is paid: Razorpay link or UPI QR. Individual-seller invoices are always UPI_QR.
+    @Column(name = "payment_method", nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    private CommercialPaymentMethod paymentMethod = CommercialPaymentMethod.RAZORPAY;
+
     // Whether order-status changes send WhatsApp updates to the customer. Retail = true; commercial is opt-in per order.
     @Column(name = "notify_customer", nullable = false)
     private boolean notifyCustomer = true;

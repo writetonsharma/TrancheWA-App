@@ -51,11 +51,19 @@
           </div>
           <div class="col-md-6">
             <label class="form-label">Bill as (seller identity)</label>
-            <select name="sellerProfile" class="form-select">
+            <select name="sellerProfile" id="sellerProfile" class="form-select">
               <option value="COMPANY" selected>Tranché Artisan Bakery (proprietorship) — FSSAI, company UPI</option>
               <option value="INDIVIDUAL">Naveen Sharma (individual) — Udyam, personal UPI</option>
             </select>
             <div class="form-text">Individual is for buyers you serve personally (conflict of interest). The Tranché brand &amp; logo stay on both.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Payment method</label>
+            <select name="paymentMethod" id="paymentMethod" class="form-select">
+              <option value="RAZORPAY" selected>Razorpay link (confirms itself when paid)</option>
+              <option value="UPI_QR">UPI QR on the invoice (you Mark paid)</option>
+            </select>
+            <div class="form-text">Individual invoices are always UPI QR (Razorpay pays into the Tranché account). You can switch an unpaid invoice later from the list.</div>
           </div>
           <div class="col-md-6">
             <div class="form-check mt-4 pt-2">
@@ -133,5 +141,19 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  (function () {
+    var seller = document.getElementById('sellerProfile');
+    var method = document.getElementById('paymentMethod');
+    var razorpay = method.querySelector('option[value="RAZORPAY"]');
+    function sync() {
+      var individual = seller.value === 'INDIVIDUAL';
+      razorpay.disabled = individual;
+      if (individual) method.value = 'UPI_QR';
+    }
+    seller.addEventListener('change', sync);
+    sync();
+  })();
+</script>
 </body>
 </html>

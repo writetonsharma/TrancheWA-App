@@ -211,7 +211,7 @@
         },
         {
           "name": "Christmas Plum Cake (Rum-Soaked, Large)",
-          "price": 1600.0,
+          "price": 1650.0,
           "displayOrder": 2,
           "description": "Large 7-inch round cake \u00b7 eggless, rum-soaked fruit \u00b7 contains alcohol",
           "listTitle": "Large Plum Cake (Rum)"
@@ -225,7 +225,7 @@
         },
         {
           "name": "Christmas Plum Cake (Alcohol-Free, Large)",
-          "price": 1500.0,
+          "price": 1550.0,
           "displayOrder": 4,
           "description": "Large 7-inch round cake \u00b7 eggless, orange-soaked fruit",
           "listTitle": "Large Plum Cake (No Alc)"

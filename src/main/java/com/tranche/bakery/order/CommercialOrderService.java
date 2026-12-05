@@ -101,12 +101,23 @@ public class CommercialOrderService {
                                       String customerName, String customerPhone, LocalDate deliveryDate,
                                       OrderStatus status, BigDecimal totalAmount, int itemCount,
                                       SellerProfileType sellerProfile, boolean notifyCustomer,
-                                      String paymentLinkUrl) {}
+                                      String paymentLinkUrl, CommercialPaymentMethod paymentMethod) {}
+
+    /** Razorpay-link invoice (the default payment method). */
+    @Transactional
+    public Order createInvoice(String name, String phone, String businessName,
+                               LocalDate deliveryDate, String deliveryAddress, String notes,
+                               BigDecimal deliveryCharge, SellerProfileType sellerProfile,
+                               boolean notifyCustomer, List<Line> lines) {
+        return createInvoice(name, phone, businessName, deliveryDate, deliveryAddress, notes, deliveryCharge,
+                sellerProfile, CommercialPaymentMethod.RAZORPAY, notifyCustomer, lines);
+    }
 
     @Transactional
     public Order createInvoice(String name, String phone, String businessName,
                                LocalDate deliveryDate, String deliveryAddress, String notes,
                                BigDecimal deliveryCharge, SellerProfileType sellerProfile,
+                               CommercialPaymentMethod paymentMethod,
                                boolean notifyCustomer, List<Line> lines) {
                     capacityLock.acquire(); // before creating/updating the customer, not just before the order insert
         String normalizedPhone = PhoneNumbers.normalize(phone);
@@ -133,6 +144,9 @@ public class CommercialOrderService {
         order.setBusinessName(businessName != null && !businessName.isBlank() ? businessName.trim() : null);
         order.setDeliveryCharge(deliveryCharge != null ? deliveryCharge : BigDecimal.ZERO);
         order.setSellerProfile(sellerProfile != null ? sellerProfile : SellerProfileType.COMPANY);
+        // Razorpay settles into the Tranché account, so an individual-seller invoice can only be paid by UPI QR.
+        order.setPaymentMethod(order.getSellerProfile() == SellerProfileType.INDIVIDUAL || paymentMethod == CommercialPaymentMethod.UPI_QR
+                ? CommercialPaymentMethod.UPI_QR : CommercialPaymentMethod.RAZORPAY);
         order.setNotifyCustomer(notifyCustomer);
         order = orderRepository.save(order); // persist to obtain the id used for the invoice number
 
@@ -224,6 +238,9 @@ public class CommercialOrderService {
         if (order.getSellerProfile() == SellerProfileType.INDIVIDUAL) {
             throw new IllegalStateException("Razorpay pays into the Tranch\u00e9 account, so individual-seller "
                     + "invoices must be paid by the UPI QR on the invoice.");
+        }
+        if (order.getPaymentMethod() == CommercialPaymentMethod.UPI_QR) {
+            throw new IllegalStateException("This invoice is set to UPI QR payment — switch it to Razorpay first.");
         }
         BigDecimal amount = order.getTotalAmount();
         if (amount == null || amount.signum() <= 0) {
@@ -393,6 +410,30 @@ public class CommercialOrderService {
         log.info("Commercial invoice {} settled by Razorpay payment {}", invoice, paymentId);
     }
 
+    /**
+     * Switches how an unpaid invoice is paid. Moving to UPI QR cancels any open Razorpay link so the customer is
+     * never offered two ways to pay; individual-seller invoices stay on UPI QR.
+     */
+    @Transactional
+    public void changePaymentMethod(Long orderId, CommercialPaymentMethod method) {
+        Order order = orderRepository.findById(Objects.requireNonNull(orderId)).orElse(null);
+        if (order == null || order.getSource() != OrderSource.COMMERCIAL) {
+            throw new IllegalStateException("Commercial order not found.");
+        }
+        if (order.getStatus() != OrderStatus.INVOICED) {
+            throw new IllegalStateException("Only unpaid invoices can change payment method.");
+        }
+        if (method == CommercialPaymentMethod.RAZORPAY && order.getSellerProfile() == SellerProfileType.INDIVIDUAL) {
+            throw new IllegalStateException("Razorpay pays into the Tranch\u00e9 account, so individual-seller "
+                    + "invoices must be paid by the UPI QR on the invoice.");
+        }
+        if (method == null || order.getPaymentMethod() == method) return;
+        if (method == CommercialPaymentMethod.UPI_QR) revokeLinkAfterCommit(order);
+        order.setPaymentMethod(method);
+        orderRepository.save(order);
+        log.info("Commercial invoice {} payment method -> {}", order.getInvoiceNumber(), method);
+    }
+
     /** Best-effort: a paid or expired link cannot be cancelled, and the webhook alerts on any late payment. */
     private void revokeLinkAfterCommit(Order order) {
         Payment payment = paymentRepository.findByOrder(order).orElse(null);
@@ -415,8 +456,9 @@ public class CommercialOrderService {
     }
 
     /**
-     * Tranché invoices that are still unpaid carry the Razorpay link (created or re-used here) as the only way
-     * to pay; individual-seller invoices keep the UPI QR. If the gateway is unavailable the QR is the fallback.
+     * Unpaid Razorpay-method invoices carry the link (created or re-used here) as the only way to pay; UPI QR
+     * invoices (always the case for individual-seller ones) carry the QR. If the gateway is unavailable the QR
+     * is the fallback.
      */
     @Transactional
     public byte[] invoicePdf(Long orderId) {
@@ -425,7 +467,8 @@ public class CommercialOrderService {
         BigDecimal amount = order.getTotalAmount();
         boolean individual = order.getSellerProfile() == SellerProfileType.INDIVIDUAL;
         boolean payable = amount != null && amount.signum() > 0;
-        if (!individual && payable && order.getStatus() == OrderStatus.INVOICED && razorpayService.isConfigured()) {
+        if (!individual && order.getPaymentMethod() == CommercialPaymentMethod.RAZORPAY && payable
+                && order.getStatus() == OrderStatus.INVOICED && razorpayService.isConfigured()) {
             try {
                 String url = createPaymentLink(orderId);
                 return receiptPdfService.buildInvoice(order, order.getInvoiceNumber(), null, sellerLine(order),
@@ -478,7 +521,7 @@ public class CommercialOrderService {
             views.add(new CommercialOrderView(o.getId(), o.getInvoiceNumber(), o.getBusinessName(),
                     c != null ? c.getName() : null, c != null ? c.getPhone() : null,
                     o.getDeliveryDate(), o.getStatus(), o.getTotalAmount(), count, o.getSellerProfile(),
-                    o.isNotifyCustomer(), linkUrl));
+                    o.isNotifyCustomer(), linkUrl, o.getPaymentMethod()));
         }
         return views;
     }

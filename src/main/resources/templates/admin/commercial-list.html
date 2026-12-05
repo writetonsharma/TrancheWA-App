@@ -57,6 +57,9 @@
                 <small class="text-muted" th:text="${o.customerPhone}"></small>
                 <span class="badge rounded-pill bg-light text-dark border"
                       th:text="${o.sellerProfile.name() == 'INDIVIDUAL'} ? 'Naveen Sharma' : 'Tranché'"></span>
+                <span class="badge rounded-pill border"
+                      th:classappend="${o.paymentMethod.name() == 'UPI_QR'} ? 'bg-light text-dark' : 'bg-primary-subtle text-primary-emphasis'"
+                      th:text="${o.paymentMethod.name() == 'UPI_QR'} ? 'UPI QR' : 'Razorpay'"></span>
               </td>
               <td th:text="${o.itemCount} + ' line(s)'"></td>
               <td>
@@ -72,7 +75,7 @@
               </td>
               <td class="text-nowrap">
                 <a th:href="@{/admin/commercial/{id}/invoice(id=${o.id})}" class="btn btn-sm btn-outline-primary" target="_blank"
-                   th:title="${o.sellerProfile.name() == 'INDIVIDUAL'} ? 'Invoice with UPI QR' : 'Unpaid invoices carry the Razorpay payment link'">Invoice PDF</a>
+                   th:title="${o.paymentMethod.name() == 'UPI_QR'} ? 'Invoice with UPI QR' : 'Unpaid invoices carry the Razorpay payment link'">Invoice PDF</a>
                 <form th:action="@{/admin/orders/{id}/toggle-notify(id=${o.id})}" method="post" class="d-inline">
                   <input type="hidden" name="returnTo" value="/admin/commercial">
                   <button type="submit" class="btn btn-sm"
@@ -80,14 +83,21 @@
                           th:title="'Toggle WhatsApp status updates to the customer'"
                           th:text="${o.notifyCustomer} ? '🔔 Updates ON' : '🔕 Updates OFF'"></button>
                 </form>
-                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.sellerProfile.name() != 'INDIVIDUAL'}"
+                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.paymentMethod.name() == 'RAZORPAY'}"
                       th:action="@{/admin/commercial/{id}/send-link(id=${o.id})}" method="post" class="d-inline">
                   <button type="submit" class="btn btn-sm btn-primary"
                           onclick="return confirm('Create a Razorpay link and send the invoice with it to the customer on WhatsApp?')">Send invoice + payment link</button>
                 </form>
-                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.sellerProfile.name() != 'INDIVIDUAL'}"
+                <form th:if="${o.status.name() == 'INVOICED' and o.paymentLinkUrl == null and o.paymentMethod.name() == 'RAZORPAY'}"
                       th:action="@{/admin/commercial/{id}/payment-link(id=${o.id})}" method="post" class="d-inline">
                   <button type="submit" class="btn btn-sm btn-outline-primary">Create link only</button>
+                </form>
+                <form th:if="${o.status.name() == 'INVOICED' and o.sellerProfile.name() != 'INDIVIDUAL'}"
+                      th:action="@{/admin/commercial/{id}/payment-method(id=${o.id})}" method="post" class="d-inline">
+                  <input type="hidden" name="method" th:value="${o.paymentMethod.name() == 'UPI_QR'} ? 'RAZORPAY' : 'UPI_QR'">
+                  <button type="submit" class="btn btn-sm btn-outline-secondary"
+                          th:title="${o.paymentMethod.name() == 'UPI_QR'} ? 'Invoice will carry a Razorpay link instead of the QR' : 'Invoice will carry the UPI QR; any open Razorpay link is cancelled'"
+                          th:text="${o.paymentMethod.name() == 'UPI_QR'} ? 'Use Razorpay' : 'Use UPI QR'"></button>
                 </form>
                 <form th:if="${o.status.name() == 'INVOICED'}" th:action="@{/admin/commercial/{id}/mark-paid(id=${o.id})}" method="post" class="d-inline">
                   <button type="submit" class="btn btn-sm btn-success"

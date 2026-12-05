@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.tranche.bakery.alert.AlertRepository;
 import com.tranche.bakery.menu.MenuItem;
 import com.tranche.bakery.order.CommercialOrderService;
+import com.tranche.bakery.order.CommercialPaymentMethod;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.OrderStatus;
 import com.tranche.bakery.order.SellerProfileType;
@@ -265,6 +266,65 @@ class CommercialPaymentLinkTest extends FlowScenarioBase {
         verify(razorpayService, never()).createPaymentLink(any(), any(), any(), any(), any(), any(), any());
     }
 
+    @Test
+    void companyInvoice_defaultsToRazorpay_individualIsAlwaysUpiQr() {
+        assertThat(invoice(SellerProfileType.COMPANY, "950").getPaymentMethod())
+                .isEqualTo(CommercialPaymentMethod.RAZORPAY);
+        assertThat(invoice(SellerProfileType.INDIVIDUAL, "950", CommercialPaymentMethod.RAZORPAY).getPaymentMethod())
+                .isEqualTo(CommercialPaymentMethod.UPI_QR);
+    }
+
+    @Test
+    void companyUpiQrInvoice_pdfCarriesTheCompanyQr_andNoLinkIsCreated() throws Exception {
+        Order order = invoice(SellerProfileType.COMPANY, "950", CommercialPaymentMethod.UPI_QR);
+
+        String text = pdfText(commercialOrderService.invoicePdf(order.getId()));
+
+        assertThat(text).contains("Scan to pay").doesNotContain("rzp.io");
+        assertThatThrownBy(() -> commercialOrderService.createPaymentLink(order.getId()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("UPI QR");
+        verify(razorpayService, never()).createPaymentLink(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void switchingToUpiQr_cancelsTheOpenLink_andBackToRazorpayIssuesOne() throws Exception {
+        Order order = invoice(SellerProfileType.COMPANY, "950");
+        commercialOrderService.createPaymentLink(order.getId());
+
+        mvc.perform(post("/admin/commercial/" + order.getId() + "/payment-method").param("method", "UPI_QR")
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("flash", Matchers.containsString("UPI QR")));
+
+        verify(razorpayService).cancelPaymentLink("plink_COM1");
+        assertThat(orderRepository.findById(order.getId()).orElseThrow().getPaymentMethod())
+                .isEqualTo(CommercialPaymentMethod.UPI_QR);
+        assertThat(commercialOrderService.listCommercial().get(0).paymentLinkUrl()).isNull();
+        mvc.perform(get("/admin/commercial").with(user("admin").roles("ADMIN")))
+                .andExpect(content().string(Matchers.containsString("Use Razorpay")))
+                .andExpect(content().string(Matchers.not(Matchers.containsString("Create link only"))));
+
+        commercialOrderService.changePaymentMethod(order.getId(), CommercialPaymentMethod.RAZORPAY);
+        when(razorpayService.createPaymentLink(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new RazorpayService.PaymentLink("plink_COM2", "https://rzp.io/i/com2"));
+        assertThat(pdfText(commercialOrderService.invoicePdf(order.getId()))).contains("https://rzp.io/i/com2");
+    }
+
+    @Test
+    void individualInvoice_cannotSwitchToRazorpay() {
+        Order order = invoice(SellerProfileType.INDIVIDUAL, "950");
+        assertThatThrownBy(() -> commercialOrderService.changePaymentMethod(order.getId(), CommercialPaymentMethod.RAZORPAY))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("UPI QR");
+    }
+
+    @Test
+    void newForm_offersBothMethods_withRazorpayDefault() throws Exception {
+        mvc.perform(get("/admin/commercial/new").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Matchers.containsString("<option value=\"RAZORPAY\" selected>")))
+                .andExpect(content().string(Matchers.containsString("<option value=\"UPI_QR\">")));
+    }
+
     private static String pdfText(byte[] pdf) throws Exception {
         try (var reader = new com.lowagie.text.pdf.PdfReader(pdf)) {
             var extractor = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader);
@@ -350,10 +410,19 @@ class CommercialPaymentLinkTest extends FlowScenarioBase {
     }
 
     private Order invoice(SellerProfileType seller, String unitPrice, boolean notifyCustomer) {
+        return invoice(seller, unitPrice, CommercialPaymentMethod.RAZORPAY, notifyCustomer);
+    }
+
+    private Order invoice(SellerProfileType seller, String unitPrice, CommercialPaymentMethod method) {
+        return invoice(seller, unitPrice, method, true);
+    }
+
+    private Order invoice(SellerProfileType seller, String unitPrice, CommercialPaymentMethod method,
+                          boolean notifyCustomer) {
         MenuItem lemon = itemRepository.findFirstByNameAndActiveTrue("Lemon Tea Cake").orElseThrow();
         return commercialOrderService.createInvoice(
                 "Test User", "9000000001", null, LocalDate.now().plusDays(20), "Flat 1", null,
-                new BigDecimal("50"), seller, notifyCustomer,
+                new BigDecimal("50"), seller, method, notifyCustomer,
                 List.of(new CommercialOrderService.Line(lemon.getId(), null, new BigDecimal(unitPrice), 1, false)));
     }
 

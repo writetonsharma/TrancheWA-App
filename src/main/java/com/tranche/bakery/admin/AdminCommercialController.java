@@ -25,6 +25,7 @@ import com.tranche.bakery.menu.MenuCategoryRepository;
 import com.tranche.bakery.menu.MenuItem;
 import com.tranche.bakery.menu.MenuItemRepository;
 import com.tranche.bakery.order.CommercialOrderService;
+import com.tranche.bakery.order.CommercialPaymentMethod;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.SellerProfileType;
 import com.tranche.bakery.whatsapp.SendOutcome;
@@ -68,6 +69,7 @@ public class AdminCommercialController {
                          @RequestParam(required = false) String notes,
                          @RequestParam(required = false) String deliveryCharge,
                          @RequestParam(required = false, defaultValue = "COMPANY") String sellerProfile,
+                         @RequestParam(required = false, defaultValue = "RAZORPAY") String paymentMethod,
                          @RequestParam(required = false) boolean notifyCustomer,
                          @RequestParam(required = false) List<Long> itemIds,
                          @RequestParam(required = false) List<String> listPrices,
@@ -99,7 +101,8 @@ public class AdminCommercialController {
 
         Order order = commercialOrderService.createInvoice(
                 name, phone, businessName, parseDate(deliveryDate), deliveryAddress, notes,
-                moneyOrZero(deliveryCharge), parseSeller(sellerProfile), notifyCustomer, lines);
+                moneyOrZero(deliveryCharge), parseSeller(sellerProfile), parseMethod(paymentMethod),
+                notifyCustomer, lines);
 
         ra.addFlashAttribute("flash",
                 "Invoice " + order.getInvoiceNumber() + " created — download it below and send to the buyer.");
@@ -168,6 +171,21 @@ public class AdminCommercialController {
         return "redirect:/admin/commercial";
     }
 
+    @PostMapping("/{id}/payment-method")
+    public String paymentMethod(@PathVariable Long id, @RequestParam String method, RedirectAttributes ra) {
+        CommercialPaymentMethod chosen = parseMethod(method);
+        try {
+            commercialOrderService.changePaymentMethod(id, chosen);
+            ra.addFlashAttribute("flash", chosen == CommercialPaymentMethod.UPI_QR
+                    ? "Switched to UPI QR \u2014 any open Razorpay link was cancelled. Download the Invoice PDF "
+                            + "(it carries the QR), send it yourself, and use Mark paid when the money arrives."
+                    : "Switched to Razorpay \u2014 the Invoice PDF now carries a payment link.");
+        } catch (IllegalStateException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/admin/commercial";
+    }
+
     @PostMapping("/{id}/mark-paid")
     public String markPaid(@PathVariable Long id, RedirectAttributes ra) {
         commercialOrderService.markPaid(id);
@@ -225,5 +243,10 @@ public class AdminCommercialController {
         } catch (IllegalArgumentException e) {
             return SellerProfileType.COMPANY;
         }
+    }
+
+    private static CommercialPaymentMethod parseMethod(String s) {
+        return s != null && "UPI_QR".equalsIgnoreCase(s.trim())
+                ? CommercialPaymentMethod.UPI_QR : CommercialPaymentMethod.RAZORPAY;
     }
 }
