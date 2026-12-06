@@ -330,7 +330,7 @@ public class CustomerNotifier {
     }
 
     private String firstName(String name) {
-        if (name == null || name.isBlank()) return "there";
+        if (name == null || name.isBlank() || name.trim().equalsIgnoreCase("unknown")) return "there";
         return name.trim().split("\\s+")[0];
     }
 

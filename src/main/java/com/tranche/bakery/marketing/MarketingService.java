@@ -241,7 +241,8 @@ public class MarketingService {
     }
 
     private String firstName(Customer c) {
-        if (c.getName() == null || c.getName().isBlank()) return "there";
+        // "Unknown" is the admin's placeholder for people who never gave a name.
+        if (c.getName() == null || c.getName().isBlank() || c.getName().trim().equalsIgnoreCase("unknown")) return "there";
         String first = c.getName().trim().split("\\s+")[0];
         return first.isBlank() ? "there" : first;
     }

@@ -19,11 +19,12 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     @Query("SELECT c FROM Customer c WHERE c.pricingOverride IS NOT NULL OR SIZE(c.categoryPrices) > 0 OR SIZE(c.itemPrices) > 0 OR c.subscriptionEligible = true ORDER BY c.overrideExpiresAt ASC NULLS LAST")
     List<Customer> findAllWithPricingOverride();
 
-    // Everyone who has placed a real (non-draft) order — the marketing broadcast audience. Opt-in
-    // status is shown per row; the broadcast itself skips anyone who has opted out.
+    // Everyone who has placed a real (non-draft) order or signed in on the website — the marketing
+    // broadcast audience. Opt-in status is shown per row; the broadcast skips anyone who has opted out.
     @Query("""
             SELECT DISTINCT c FROM Customer c
-            WHERE EXISTS (SELECT o FROM Order o WHERE o.customer = c AND o.status <> com.tranche.bakery.order.OrderStatus.DRAFT)
+            WHERE c.lastWebActivityAt IS NOT NULL
+               OR EXISTS (SELECT o FROM Order o WHERE o.customer = c AND o.status <> com.tranche.bakery.order.OrderStatus.DRAFT)
             ORDER BY c.createdAt DESC
             """)
     List<Customer> findMarketingAudience();

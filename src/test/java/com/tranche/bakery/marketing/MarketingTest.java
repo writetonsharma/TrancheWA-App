@@ -156,6 +156,29 @@ class MarketingTest extends FlowScenarioBase {
     }
 
     @Test
+    void websiteSignInWithoutOrder_isInAudience_andUnknownNameGreetsThere() {
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
+                .thenReturn(SendResult.sent("wamid.U1"));
+        Customer signedIn = new Customer();
+        signedIn.setPhone("919000000003");
+        signedIn.setName("unKnown");
+        signedIn.setLastWebActivityAt(java.time.LocalDateTime.now());
+        signedIn = customerRepository.save(signedIn);
+        Customer neverSeen = new Customer();
+        neverSeen.setPhone("919000000004");
+        customerRepository.save(neverSeen);
+
+        assertThat(marketingService.audience()).extracting(Customer::getPhone)
+                .contains("919000000003").doesNotContain("919000000004");
+
+        MarketingCampaign campaign = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, true);
+        marketingService.broadcast(campaign.getId(), List.of(signedIn.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg"));
+        verify(whatsAppClient).sendMarketingTemplate(eq("919000000003"), eq("zz_test"), eq("en_US"),
+                any(), eq(List.of("there")), anyList());
+    }
+
+    @Test
     void saveCampaign_validatesMetaNamesAndLinks() {
         var layout = MarketingCampaign.ButtonLayout.WEBSITE_LINK;
         for (var bad : List.of(

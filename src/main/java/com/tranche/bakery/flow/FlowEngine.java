@@ -559,7 +559,7 @@ public class FlowEngine {
     private String firstName(Customer customer) {
         if (customer == null || customer.getName() == null) return null;
         String n = customer.getName().trim();
-        if (n.isEmpty()) return null;
+        if (n.isEmpty() || n.equalsIgnoreCase("unknown")) return null;
         return n.split("\\s+")[0];
     }
 
