@@ -192,8 +192,13 @@ public class AdminController {
         if (parsed == null) {
             redirectAttributes.addFlashAttribute("flash", "Please choose a valid delivery date.");
         } else {
-            adminService.updateOrderDeliveryDate(id, parsed);
-            redirectAttributes.addFlashAttribute("flash", "Delivery date set for order #" + id + ".");
+            String message = switch (adminService.updateOrderDeliveryDate(id, parsed)) {
+                case UPDATED -> "Delivery date moved for order #" + id + "; the customer was notified.";
+                case UNCHANGED -> "Order #" + id + " already has that delivery date.";
+                case NOT_FOUND -> "Order #" + id + " was not found.";
+                case WEB_NOT_PAID -> "Website order #" + id + " can only be moved once it is paid and before it is delivered.";
+            };
+            redirectAttributes.addFlashAttribute("flash", message);
         }
         return redirectTo(returnTo, "/admin");
     }

@@ -119,8 +119,8 @@ public class SaveDeliveryDateAction implements FlowAction {
 
     private String invalidDateMessage(DeliveryRules.CartFlags flags) {
         StringBuilder sb = new StringBuilder("That date isn't available for this order. ");
-        if (flags.hasBagel()) {
-            sb.append("Bagels need a 48-hour head start (18-hour cold fermentation). ");
+        if (flags.needsExtraDay()) {
+            sb.append("Bagels and plum cakes need an extra day's notice. ");
         }
         if (flags.hasWeekendOnly()) {
             sb.append("Focaccia and sweet rolls are weekend-only (Friday to Sunday). ");

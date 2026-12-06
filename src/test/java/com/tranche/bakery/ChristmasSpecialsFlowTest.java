@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -87,5 +88,17 @@ class ChristmasSpecialsFlowTest extends FlowScenarioBase {
         assertThat(deliveryRules.itemDeliverableOn("Dark Chocolate Babka Loaf", monday, false)).isTrue();
         assertThat(deliveryRules.itemDeliverableOn("Chocolate Babka Buns", monday, false)).isFalse();
         assertThat(deliveryRules.itemDeliverableOn("Dark Chocolate Babka Loaf", monday.plusDays(2), false)).isFalse();
+    }
+
+    @Test
+    void plumCakes_needAnExtraDay_soTheWholeCartMovesOut() {
+        LocalDate soonest = deliveryRules.earliestDate(new DeliveryRules.CartFlags(false, false, 1, false));
+        for (String plum : List.of("Christmas Plum Cake (Rum-Soaked)", "Christmas Plum Cake (Alcohol-Free, Large)")) {
+            assertThat(deliveryRules.itemDeliverableOn(plum, soonest, true)).as(plum).isFalse();
+            assertThat(deliveryRules.itemDeliverableOn(plum, soonest.plusDays(1), true) || soonest.plusDays(1).getDayOfWeek() == DayOfWeek.WEDNESDAY)
+                    .as(plum).isTrue();
+        }
+        assertThat(deliveryRules.itemDeliverableOn("Orange & Cranberry Tea Cake", soonest, true)
+                || soonest.getDayOfWeek() == DayOfWeek.WEDNESDAY).isTrue();
     }
 }

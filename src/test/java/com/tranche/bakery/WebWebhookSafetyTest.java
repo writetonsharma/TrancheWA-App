@@ -33,14 +33,34 @@ class WebWebhookSafetyTest extends FlowScenarioBase {
         LocalDate accepted = order.getDeliveryDate();
 
         // The admin controller does not catch service exceptions on this form submission.
-        org.assertj.core.api.Assertions.assertThatCode(() -> admin.updateOrderDeliveryDate(
-                Objects.requireNonNull(order.getId()), accepted.plusDays(1))).doesNotThrowAnyException();
+        org.assertj.core.api.Assertions.assertThatCode(() -> assertThat(admin.updateOrderDeliveryDate(
+                Objects.requireNonNull(order.getId()), accepted.plusDays(1)))
+                .isEqualTo(AdminService.DateChange.WEB_NOT_PAID)).doesNotThrowAnyException();
 
         assertThat(reload(order).getDeliveryDate()).isEqualTo(accepted);
         assertThat(reload(order).getStatus()).isEqualTo(OrderStatus.PENDING_CONFIRMATION);
         assertThat(payment(order).getGatewayLinkId()).isEqualTo("plink_saved");
         assertThat(payment(order).getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(sentTexts).isEmpty();
+    }
+
+    @Test
+    void paidWebOrderDateCanBeMovedAndAccountSnapshotFollows() {
+        Order order = attempt("PAYABLE", "plink_saved");
+        order.setStatus(OrderStatus.CONFIRMED);
+        orderRepository.save(order);
+        jdbcTemplate.update("update web_checkout_attempts set snapshot='{\"quote\":{\"date\":\"2000-01-01\"}}'::jsonb");
+        LocalDate moved = order.getDeliveryDate().plusDays(2);
+
+        assertThat(admin.updateOrderDeliveryDate(Objects.requireNonNull(order.getId()), moved))
+                .isEqualTo(AdminService.DateChange.UPDATED);
+
+        assertThat(reload(order).getDeliveryDate()).isEqualTo(moved);
+        assertThat(jdbcTemplate.queryForObject("select snapshot->'quote'->>'date' from web_checkout_attempts where id='attempt'",
+                String.class)).isEqualTo(moved.toString());
+        assertThat(sentTexts).anyMatch(text -> text.contains("Delivery date updated"));
+        assertThat(admin.updateOrderDeliveryDate(Objects.requireNonNull(order.getId()), moved))
+                .isEqualTo(AdminService.DateChange.UNCHANGED);
     }
 
     @Test

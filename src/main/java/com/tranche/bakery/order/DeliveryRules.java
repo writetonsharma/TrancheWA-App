@@ -17,7 +17,8 @@ import java.util.Set;
  *
  * Rules:
  *  - No delivery on Wednesdays.
- *  - Bagels need 48h notice (18h cold fermentation) -> one extra lead day.
+ *  - Bagels need 48h notice (18h cold fermentation) and plum cakes rest 24h after baking
+ *    -> one extra lead day for any cart containing them.
  *  - Focaccia and sweet rolls are weekend-only (Friday, Saturday, Sunday).
  *  - Daily capacity: once a delivery day is fully booked (default 15 items),
  *    it is no longer offered.
@@ -65,7 +66,12 @@ public class DeliveryRules {
         return BATCH_DEMAND_STATUSES;
     }
 
-    public record CartFlags(boolean hasBagel, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily) {}
+    public record CartFlags(boolean needsExtraDay, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily) {}
+
+    /** Bagels (cold ferment) and plum cakes (rested 24 h after baking) need one extra day of notice. */
+    private static boolean needsExtraDay(String lowerName) {
+        return lowerName.contains("bagel") || lowerName.contains("plum cake");
+    }
 
     /** Focaccia and the sweet rolls (cinnamon, babka, cardamom) deliver on weekends only; the Christmas babka loaf does not. */
     private static boolean isWeekendOnly(String lowerName) {
@@ -77,18 +83,18 @@ public class DeliveryRules {
 
     /** Inspect an order's items to determine flags and total quantity. */
     public CartFlags flagsForOrder(Long orderId, boolean friendsAndFamily) {
-        boolean hasBagel = false;
+        boolean extraDay = false;
         boolean hasWeekendOnly = false;
         int itemCount = 0;
         if (orderId != null) {
             for (OrderItem item : orderItemRepository.findAllByOrderId(orderId)) {
                 String name = item.getMenuItem().getName().toLowerCase();
-                if (name.contains("bagel")) hasBagel = true;
+                if (needsExtraDay(name)) extraDay = true;
                 if (isWeekendOnly(name)) hasWeekendOnly = true;
                 itemCount += item.getQuantity();
             }
         }
-        return new CartFlags(hasBagel, hasWeekendOnly, itemCount, friendsAndFamily);
+        return new CartFlags(extraDay, hasWeekendOnly, itemCount, friendsAndFamily);
     }
 
     /** The next {@code count} deliverable days (ignoring cart constraints), for nudges. */
@@ -125,10 +131,10 @@ public class DeliveryRules {
         return remainingCapacity(date) >= needed;
     }
 
-    /** Earliest deliverable date given the cutoff and the 48h bagel lead time. */
+    /** Earliest deliverable date given the cutoff and the extra lead day (bagels, plum cakes). */
     public LocalDate earliestDate(CartFlags flags) {
         int baseLead = LocalTime.now().getHour() >= cutoffHour ? 2 : 1;
-        int lead = baseLead + (flags.hasBagel() ? 1 : 0);
+        int lead = baseLead + (flags.needsExtraDay() ? 1 : 0);
         return LocalDate.now().plusDays(lead);
     }
 
@@ -166,7 +172,7 @@ public class DeliveryRules {
      */
     public boolean itemDeliverableOn(String itemName, LocalDate date, boolean friendsAndFamily) {
         String n = itemName == null ? "" : itemName.toLowerCase();
-        CartFlags flags = new CartFlags(n.contains("bagel"), isWeekendOnly(n), 1, friendsAndFamily);
+        CartFlags flags = new CartFlags(needsExtraDay(n), isWeekendOnly(n), 1, friendsAndFamily);
         return isDeliverableDay(date, flags) && !date.isBefore(earliestDate(flags));
     }
 

@@ -40,6 +40,7 @@ import com.tranche.bakery.feedback.FeedbackService;
 import com.tranche.bakery.order.FulfillmentType;
 import com.tranche.bakery.order.CapacityLock;
 import com.tranche.bakery.order.Order;
+import com.tranche.bakery.order.DeliveryRules;
 import com.tranche.bakery.order.OrderChannel;
 import com.tranche.bakery.order.OrderItem;
 import com.tranche.bakery.order.OrderItemRepository;
@@ -523,25 +524,31 @@ public class AdminService {
         });
     }
 
+    public enum DateChange { UPDATED, UNCHANGED, NOT_FOUND, WEB_NOT_PAID }
+
     @Transactional
-    public void updateOrderDeliveryDate(@NonNull Long orderId, LocalDate deliveryDate) {
+    public DateChange updateOrderDeliveryDate(@NonNull Long orderId, LocalDate deliveryDate) {
         capacityLock.acquire();
-        orderRepository.findById(orderId).ifPresent(order -> {
-            // Accepted WEB quotes include the bake date. This ordinary admin form cannot re-quote,
-            // and its controller does not catch service exceptions: reject without mutating or throwing.
-            if (order.getChannel() == OrderChannel.WEB) {
-                log.warn("Rejected ordinary delivery-date edit for immutable WEB order {}", orderId);
-                return;
-            }
-            LocalDate previous = order.getDeliveryDate();
-            order.setDeliveryDate(deliveryDate);
-            orderRepository.save(order);
-            log.info("Admin set delivery date {} on order {}", deliveryDate, orderId);
-            // Price is intentionally left unchanged. Notify the customer only on a real change.
-            if (!deliveryDate.equals(previous)) {
-                customerNotifier.orderDeliveryDateChanged(order);
-            }
-        });
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) return DateChange.NOT_FOUND;
+        boolean web = order.getChannel() == OrderChannel.WEB;
+        // An unpaid WEB order is still bound to its accepted quote and payment link, so only paid ones move.
+        if (web && !DeliveryRules.batchDemandStatuses().contains(order.getStatus())) {
+            log.warn("Rejected delivery-date edit for WEB order {} in status {}", orderId, order.getStatus());
+            return DateChange.WEB_NOT_PAID;
+        }
+        if (deliveryDate.equals(order.getDeliveryDate())) return DateChange.UNCHANGED;
+        order.setDeliveryDate(deliveryDate);
+        orderRepository.save(order);
+        if (web) {
+            // The account page shows the date from the checkout snapshot.
+            jdbcTemplate.update("UPDATE web_checkout_attempts SET snapshot = jsonb_set(snapshot, '{quote,date}', to_jsonb(?::text)) "
+                    + "WHERE order_id = ?", deliveryDate.toString(), orderId);
+        }
+        log.info("Admin set delivery date {} on order {}", deliveryDate, orderId);
+        // Price is intentionally left unchanged.
+        customerNotifier.orderDeliveryDateChanged(order);
+        return DateChange.UPDATED;
     }
 
     private String blankToNull(String value) {

@@ -156,7 +156,7 @@ class MarketingTest extends FlowScenarioBase {
     }
 
     @Test
-    void websiteSignInWithoutOrder_isInAudience_andUnknownNameGreetsThere() {
+    void everyCustomerIsInAudience_andUnknownNameGreetsThere() {
         when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
                 .thenReturn(SendResult.sent("wamid.U1"));
         Customer signedIn = new Customer();
@@ -169,7 +169,7 @@ class MarketingTest extends FlowScenarioBase {
         customerRepository.save(neverSeen);
 
         assertThat(marketingService.audience()).extracting(Customer::getPhone)
-                .contains("919000000003").doesNotContain("919000000004");
+                .contains("919000000003", "919000000004");
 
         MarketingCampaign campaign = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, true);
         marketingService.broadcast(campaign.getId(), List.of(signedIn.getId()),
