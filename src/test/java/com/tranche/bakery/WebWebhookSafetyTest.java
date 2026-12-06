@@ -64,6 +64,20 @@ class WebWebhookSafetyTest extends FlowScenarioBase {
     }
 
     @Test
+    void mutedOrderDateMoveSendsNoMessage() {
+        Order order = attempt("PAYABLE", "plink_saved");
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setNotifyCustomer(false);
+        orderRepository.save(order);
+        LocalDate moved = order.getDeliveryDate().plusDays(1);
+
+        assertThat(admin.updateOrderDeliveryDate(Objects.requireNonNull(order.getId()), moved))
+                .isEqualTo(AdminService.DateChange.UPDATED_MUTED);
+        assertThat(reload(order).getDeliveryDate()).isEqualTo(moved);
+        assertThat(sentTexts).isEmpty();
+    }
+
+    @Test
     void ordinaryAdminDateEditStillUpdatesWhatsappOrders() {
         Order order = attempt("PAYABLE", "plink_saved");
         order.setChannel(OrderChannel.WHATSAPP);

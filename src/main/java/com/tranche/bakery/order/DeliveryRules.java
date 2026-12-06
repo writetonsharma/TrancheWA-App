@@ -8,7 +8,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -16,7 +18,7 @@ import java.util.Set;
  * and the save action (enforcement).
  *
  * Rules:
- *  - No delivery on Wednesdays.
+ *  - No delivery on the configured closed days (bakery.delivery.closed-days; none = open every day).
  *  - Bagels need 48h notice (18h cold fermentation) and plum cakes rest 24h after baking
  *    -> one extra lead day for any cart containing them.
  *  - Focaccia and sweet rolls are weekend-only (Friday, Saturday, Sunday).
@@ -34,6 +36,16 @@ public class DeliveryRules {
 
     @Value("${bakery.order.daily-capacity:15}")
     private int dailyCapacity;
+
+    private final Set<DayOfWeek> closedDays = EnumSet.noneOf(DayOfWeek.class);
+
+    @Value("${bakery.delivery.closed-days:}")
+    void setClosedDays(String days) {
+        closedDays.clear();
+        for (String day : days.split(",")) {
+            if (!day.isBlank()) closedDays.add(DayOfWeek.valueOf(day.trim().toUpperCase(Locale.ROOT)));
+        }
+    }
 
     /** Orders in these statuses reserve capacity for their delivery date. */
     private static final Set<OrderStatus> CAPACITY_STATUSES = Set.of(
@@ -138,13 +150,13 @@ public class DeliveryRules {
         return LocalDate.now().plusDays(lead);
     }
 
-    /** Day-of-week eligibility (Wednesday closed; focaccia & sweet rolls weekend-only). */
+    /** Day-of-week eligibility (configured closed days; focaccia & sweet rolls weekend-only). */
     public boolean isDeliverableDay(LocalDate date, CartFlags flags) {
         DayOfWeek dow = date.getDayOfWeek();
-        if (dow == DayOfWeek.WEDNESDAY) {
+        if (closedDays.contains(dow)) {
             return false;
         }
-        // Friends & Family may take weekend-only items on any (non-Wednesday) delivery day.
+        // Friends & Family may take weekend-only items on any open delivery day.
         if (flags.hasWeekendOnly() && !flags.friendsAndFamily()
                 && dow != DayOfWeek.FRIDAY
                 && dow != DayOfWeek.SATURDAY

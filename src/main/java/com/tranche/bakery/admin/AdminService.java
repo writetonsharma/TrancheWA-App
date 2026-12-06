@@ -524,7 +524,7 @@ public class AdminService {
         });
     }
 
-    public enum DateChange { UPDATED, UNCHANGED, NOT_FOUND, WEB_NOT_PAID }
+    public enum DateChange { UPDATED, UPDATED_MUTED, UNCHANGED, NOT_FOUND, WEB_NOT_PAID }
 
     @Transactional
     public DateChange updateOrderDeliveryDate(@NonNull Long orderId, LocalDate deliveryDate) {
@@ -547,6 +547,7 @@ public class AdminService {
         }
         log.info("Admin set delivery date {} on order {}", deliveryDate, orderId);
         // Price is intentionally left unchanged.
+        if (!order.isNotifyCustomer()) return DateChange.UPDATED_MUTED;
         customerNotifier.orderDeliveryDateChanged(order);
         return DateChange.UPDATED;
     }

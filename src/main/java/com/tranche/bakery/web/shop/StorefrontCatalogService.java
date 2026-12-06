@@ -146,7 +146,7 @@ public class StorefrontCatalogService {
         }
         boolean friendsAndFamily = customer != null && customer.isFriendsAndFamily();
         if (date != null) {
-            // Also validates an empty basket's date against Wednesday closure and normal lead time.
+            // Also validates an empty basket's date against closed days and normal lead time.
             DeliveryRules.CartFlags emptyFlags = new DeliveryRules.CartFlags(false, false, 0, friendsAndFamily);
             if (date.isBefore(deliveryRules.earliestDate(emptyFlags))
                     || !deliveryRules.isDeliverableDay(date, emptyFlags)

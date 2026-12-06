@@ -194,6 +194,7 @@ public class AdminController {
         } else {
             String message = switch (adminService.updateOrderDeliveryDate(id, parsed)) {
                 case UPDATED -> "Delivery date moved for order #" + id + "; the customer was notified.";
+                case UPDATED_MUTED -> "Delivery date moved for order #" + id + "; customer updates are muted, so no message was sent.";
                 case UNCHANGED -> "Order #" + id + " already has that delivery date.";
                 case NOT_FOUND -> "Order #" + id + " was not found.";
                 case WEB_NOT_PAID -> "Website order #" + id + " can only be moved once it is paid and before it is delivered.";

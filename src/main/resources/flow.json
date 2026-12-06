@@ -112,7 +112,7 @@
     "HOURS_INFO": {
       "entryMessage": {
         "type": "text",
-        "body": "🕐 *Hours & Delivery*\n\n*Delivery:* every morning, except *Wednesdays*.\n\n*Order Cutoff:* 5 PM daily\nMost available products ordered before 5 PM can be delivered the next morning. Some products need more preparation time or are available only on certain days (sweet rolls and focaccia are weekend-only, Fri–Sun); the order calendar will show the available delivery mornings.\n\n*Messaging Hours:* 8 AM – 5 PM\nYou can place orders anytime — we read and respond to messages between 8 AM and 5 PM."
+        "body": "🕐 *Hours & Delivery*\n\n*Delivery:* every morning.\n\n*Order Cutoff:* 5 PM daily\nMost available products ordered before 5 PM can be delivered the next morning. Some products need more preparation time or are available only on certain days (sweet rolls and focaccia are weekend-only, Fri–Sun); the order calendar will show the available delivery mornings.\n\n*Messaging Hours:* 8 AM – 5 PM\nYou can place orders anytime — we read and respond to messages between 8 AM and 5 PM."
       },
       "autoTransition": "MAIN_MENU"
     },

@@ -101,6 +101,7 @@ class StorefrontQuoteTest {
         rules = new DeliveryRules(orderItems);
         ReflectionTestUtils.setField(rules, "cutoffHour", 17);
         ReflectionTestUtils.setField(rules, "dailyCapacity", 15);
+        ReflectionTestUtils.invokeMethod(rules, "setClosedDays", "WEDNESDAY");
         service = new StorefrontCatalogService(categories, items, offers, pricing, rules);
         controller = new StorefrontController(service, new StorefrontCustomerContext());
         ReflectionTestUtils.setField(controller, "enabled", true);
