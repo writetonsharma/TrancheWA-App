@@ -77,6 +77,17 @@ public class AdminMarketingController {
         return back;
     }
 
+    @PostMapping("/customers/{id}/opt-in")
+    public String optIn(@PathVariable Long id, @RequestParam(required = false) Long campaign, RedirectAttributes ra) {
+        try {
+            var c = marketingService.optIn(id);
+            ra.addFlashAttribute("flash", (c.getName() != null ? c.getName() : c.getPhone()) + " will get promotions again.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
+        return campaign == null ? "redirect:/admin/marketing" : "redirect:/admin/marketing?campaign=" + campaign;
+    }
+
     @PostMapping("/campaigns")
     public String create(CampaignParams p, RedirectAttributes ra) {
         return save(null, p, ra);

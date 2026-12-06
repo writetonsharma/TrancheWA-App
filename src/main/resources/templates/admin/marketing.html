@@ -128,6 +128,8 @@
         <p class="text-muted small">
           Only customers who have ordered before are listed; opted-out customers cannot be ticked.
           Customers who already got this message are left unticked.
+          If WhatsApp could not deliver it, the row says <em>Not delivered</em> and why; use
+          <em>Not delivered</em> below to tick those customers and try again in a day or two.
         </p>
         <div th:if="${customers.isEmpty()}" class="text-muted">No customers have ordered yet.</div>
         <div th:unless="${customers.isEmpty()}">
@@ -135,6 +137,7 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" data-select="all">Select all</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-select="none">Select none</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-select="unsent">Not sent yet</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-select="failed">Not delivered</button>
             <span class="ms-auto align-self-center"><strong id="selectedCount">0</strong> selected</span>
           </div>
           <div class="table-responsive">
@@ -154,7 +157,8 @@
                   <td>
                     <input th:if="${c.marketingOptIn}" type="checkbox" class="recipient form-check-input"
                            name="customerIds" th:value="${c.id}" th:checked="${last == null}"
-                           th:data-sent="${last != null}">
+                           th:data-sent="${last != null}"
+                           th:data-failed="${last != null and last.failed()}">
                     <span th:unless="${c.marketingOptIn}" class="text-muted">-</span>
                   </td>
                   <td th:text="${c.name != null ? c.name : '-'}"></td>
@@ -163,10 +167,18 @@
                   <td>
                     <span th:if="${c.marketingOptIn}" class="badge bg-success">Opted in</span>
                     <span th:unless="${c.marketingOptIn}" class="badge bg-secondary">Opted out</span>
+                    <button th:unless="${c.marketingOptIn}" type="submit" form="optInForm"
+                            class="btn btn-link btn-sm p-0 ms-1 align-baseline opt-in"
+                            th:formaction="@{/admin/marketing/customers/{id}/opt-in(id=${c.id},campaign=${selected.id})}"
+                            th:data-name="${c.name != null ? c.name : c.phone}">Opt back in</button>
                   </td>
                   <td>
-                    <span th:if="${last != null}" class="badge bg-warning text-dark"
-                          th:text="${'Sent ' + #temporals.format(last, 'd MMM yyyy')}">Sent</span>
+                    <th:block th:if="${last != null}">
+                      <span class="badge"
+                            th:classappend="${last.failed() ? 'bg-danger' : (last.label() == 'Sent' ? 'bg-warning text-dark' : 'bg-success')}"
+                            th:text="${last.label() + ' ' + #temporals.format(last.sentAt(), 'd MMM yyyy')}">Sent</span>
+                      <div th:if="${last.failed()}" class="small text-danger" th:text="${last.reason()}"></div>
+                    </th:block>
                     <span th:if="${last == null}" class="text-muted small">Not yet</span>
                   </td>
                 </tr>
@@ -178,6 +190,8 @@
       </div>
     </div>
   </form>
+  <!-- Target of the "Opt back in" buttons, which sit inside sendForm (forms cannot nest). -->
+  <form th:if="${selected != null}" id="optInForm" th:action="@{/admin/marketing}" method="post" hidden></form>
 
   <div class="section-card" id="message-types">
     <div class="card-header bg-secondary text-white">Message types</div>
@@ -279,6 +293,10 @@
 </div>
 
 <script>
+  document.querySelectorAll('button.opt-in').forEach(btn => btn.addEventListener('click', event => {
+    if (!confirm('Opt ' + btn.dataset.name + ' back in to promotions? Only do this if they asked for it.')) event.preventDefault();
+  }));
+
   (function () {
     const form = document.getElementById('sendForm');
     if (!form) return;
@@ -314,7 +332,8 @@
     form.querySelectorAll('input[name="photoSource"]').forEach(r => r.addEventListener('change', showSource));
     form.querySelectorAll('[data-select]').forEach(btn => btn.addEventListener('click', () => {
       const mode = btn.dataset.select;
-      boxes.forEach(b => { b.checked = mode === 'all' || (mode === 'unsent' && b.dataset.sent !== 'true'); });
+      boxes.forEach(b => { b.checked = mode === 'all' || (mode === 'unsent' && b.dataset.sent !== 'true')
+        || (mode === 'failed' && b.dataset.failed === 'true'); });
       updateCount();
     }));
     boxes.forEach(b => b.addEventListener('change', updateCount));

@@ -23,6 +23,7 @@ import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.OrderStatus;
 import com.tranche.bakery.whatsapp.SendOutcome;
+import com.tranche.bakery.whatsapp.SendResult;
 import com.tranche.bakery.whatsapp.WhatsAppMessage;
 
 class MarketingTest extends FlowScenarioBase {
@@ -59,7 +60,7 @@ class MarketingTest extends FlowScenarioBase {
     @Test
     void broadcast_sendsToOptedInOnly_withFirstNameAndButtons_andRecordsSends() {
         when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
-                .thenReturn(SendOutcome.SENT);
+                .thenReturn(SendResult.sent("wamid.T1"));
 
         orderFor(customer); // base customer: opted in, name "Test User"
 
@@ -92,7 +93,7 @@ class MarketingTest extends FlowScenarioBase {
     @Test
     void websiteLinkLayout_sendsOnlyTheStopPayload_andUsesCampaignLanguage() {
         when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
-                .thenReturn(SendOutcome.SENT);
+                .thenReturn(SendResult.sent("wamid.T2"));
         MarketingCampaign campaign = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, true);
         var image = new MarketingService.HeaderImage(WhatsAppMessage.ImageParam.ofMediaId("MID"), "upload: x.jpg");
 
@@ -108,7 +109,7 @@ class MarketingTest extends FlowScenarioBase {
     @Test
     void failedSend_isNotRecorded_andInactiveCampaignIsRejected() {
         when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
-                .thenReturn(SendOutcome.FAILED);
+                .thenReturn(SendResult.of(SendOutcome.FAILED));
         MarketingCampaign millet = millet();
         var result = marketingService.broadcast(millet.getId(), List.of(customer.getId()),
                 MarketingService.HeaderImage.link("https://img/bread.jpg"));
@@ -119,6 +120,39 @@ class MarketingTest extends FlowScenarioBase {
         assertThatThrownBy(() -> marketingService.broadcast(hidden.getId(), List.of(customer.getId()),
                 MarketingService.HeaderImage.link("https://img/bread.jpg")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void deliveryStatuses_followTheSendByMessageId_andOnlyMoveForward() {
+        MarketingCampaign campaign = testCampaign(MarketingCampaign.ButtonLayout.WEBSITE_LINK, true);
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
+                .thenReturn(SendResult.sent("wamid.ZZ1"));
+        marketingService.broadcast(campaign.getId(), List.of(customer.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg"));
+        assertThat(marketingService.lastSent(campaign.getId()).get(customer.getId()).label()).isEqualTo("Sent");
+
+        marketingService.recordDeliveryStatus("wamid.OTHER", "failed", "131049"); // not a promotion: ignored
+        marketingService.recordDeliveryStatus("wamid.ZZ1", "sent", null);
+        marketingService.recordDeliveryStatus("wamid.ZZ1", "failed", "131049");
+        var last = marketingService.lastSent(campaign.getId()).get(customer.getId());
+        assertThat(last.failed()).isTrue();
+        assertThat(last.label()).isEqualTo("Not delivered");
+        assertThat(last.failureCode()).isEqualTo("131049");
+        assertThat(last.reason()).contains("day or two");
+
+        marketingService.recordDeliveryStatus("wamid.ZZ1", "sent", null); // late, out of order: ignored
+        assertThat(marketingService.lastSent(campaign.getId()).get(customer.getId()).failed()).isTrue();
+
+        // A retry that gets through replaces the failure as the customer's latest send.
+        when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
+                .thenReturn(SendResult.sent("wamid.ZZ2"));
+        marketingService.broadcast(campaign.getId(), List.of(customer.getId()),
+                MarketingService.HeaderImage.link("https://img/bread.jpg"));
+        marketingService.recordDeliveryStatus("wamid.ZZ2", "read", null);
+        marketingService.recordDeliveryStatus("wamid.ZZ2", "delivered", null); // read already: stays read
+        last = marketingService.lastSent(campaign.getId()).get(customer.getId());
+        assertThat(last.label()).isEqualTo("Read");
+        assertThat(last.failureCode()).isNull();
     }
 
     @Test

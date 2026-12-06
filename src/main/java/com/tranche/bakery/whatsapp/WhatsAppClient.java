@@ -102,11 +102,14 @@ public class WhatsAppClient {
         return send(to, WhatsAppMessage.templateMessage(to, templateName, templateLanguage, bodyParams, buttonPayloads));
     }
 
-    /** Marketing-template send in the template's own language; a null button payload is a static URL button. */
-    public SendOutcome sendMarketingTemplate(String to, String templateName, String languageCode,
-                                             WhatsAppMessage.ImageParam headerImage,
-                                             List<String> bodyParams, List<String> buttonPayloads) {
-        return send(to, WhatsAppMessage.templateMessage(to, templateName, languageCode,
+    /**
+     * Marketing-template send in the template's own language; a null button payload is a static URL button.
+     * The result carries the message id so later delivery statuses can be matched to the send.
+     */
+    public SendResult sendMarketingTemplate(String to, String templateName, String languageCode,
+                                            WhatsAppMessage.ImageParam headerImage,
+                                            List<String> bodyParams, List<String> buttonPayloads) {
+        return deliver(to, WhatsAppMessage.templateMessage(to, templateName, languageCode,
                 headerImage, bodyParams, buttonPayloads));
     }
 
@@ -139,6 +142,10 @@ public class WhatsAppClient {
     }
 
     private SendOutcome send(String to, Object message) {
+        return deliver(to, message).outcome();
+    }
+
+    private SendResult deliver(String to, Object message) {
         try {
             String response = restClient.post()
                     .uri("/{phoneNumberId}/messages", phoneNumberId)
@@ -147,19 +154,30 @@ public class WhatsAppClient {
                     .retrieve()
                     .body(String.class);
             log.info("WhatsApp message accepted to {}: {}", to, response);
-            return SendOutcome.SENT;
+            return SendResult.sent(messageId(response));
         } catch (HttpStatusCodeException e) {
             String responseBody = e.getResponseBodyAsString();
             if (isOutside24hWindow(responseBody)) {
                 log.warn("WhatsApp send to {} blocked by the 24h window (131047) — will fall back to a template if one applies.", to);
-                return SendOutcome.WINDOW_CLOSED;
+                return SendResult.of(SendOutcome.WINDOW_CLOSED);
             }
             log.error("WhatsApp send to {} FAILED: status={} response={} payload={}",
                     to, e.getStatusCode(), responseBody, payloadJson(message));
-            return SendOutcome.FAILED;
+            return SendResult.of(SendOutcome.FAILED);
         } catch (Exception e) {
             log.error("WhatsApp send to {} FAILED: {} payload={}", to, e.getMessage(), payloadJson(message));
-            return SendOutcome.FAILED;
+            return SendResult.of(SendOutcome.FAILED);
+        }
+    }
+
+    // Accept response: {"messages":[{"id":"wamid...."}], ...}
+    private String messageId(String response) {
+        if (response == null || response.isBlank()) return null;
+        try {
+            String id = objectMapper.readTree(response).path("messages").path(0).path("id").asText("");
+            return id.isBlank() ? null : id;
+        } catch (Exception e) {
+            return null;
         }
     }
 

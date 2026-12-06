@@ -5,6 +5,7 @@ import com.tranche.bakery.alert.AlertService;
 import com.tranche.bakery.conversation.ConversationService;
 import com.tranche.bakery.customer.CustomerService;
 import com.tranche.bakery.customer.Customer;
+import com.tranche.bakery.marketing.MarketingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ public class WebhookHandler {
     private final CustomerService customerService;
     private final ConversationService conversationService;
     private final AlertService alertService;
+    private final MarketingService marketingService;
 
     // Marketing-template delivery throttles (131049 "healthy ecosystem engagement") fail per-recipient
     // during a broadcast — expected and logged, but must NOT each raise an alert (would flood Telegram).
@@ -52,6 +54,12 @@ public class WebhookHandler {
                     String statusId  = status.path("id").asText();
                     String statusVal = status.path("status").asText();
                     JsonNode errors  = status.path("errors");
+                    String errorCode = errors.isArray() && !errors.isEmpty() ? errors.get(0).path("code").asText("") : null;
+                    try {
+                        marketingService.recordDeliveryStatus(statusId, statusVal, errorCode);
+                    } catch (Exception e) {
+                        log.warn("Could not record delivery status {} for {}: {}", statusVal, statusId, e.getMessage());
+                    }
                     if (!errors.isMissingNode() && errors.isArray() && !errors.isEmpty()) {
                         // recipient_id + error code/title tell us WHO the failed message was for
                         // and WHY, so the dashboard alert is attributable to a real number/scenario.

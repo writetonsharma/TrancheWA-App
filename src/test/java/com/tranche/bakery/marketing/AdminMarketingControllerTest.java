@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.tranche.bakery.FlowScenarioBase;
 import com.tranche.bakery.order.Order;
 import com.tranche.bakery.order.OrderStatus;
-import com.tranche.bakery.whatsapp.SendOutcome;
+import com.tranche.bakery.whatsapp.SendResult;
 import com.tranche.bakery.whatsapp.WhatsAppMessage;
 
 @AutoConfigureMockMvc
@@ -55,7 +55,7 @@ class AdminMarketingControllerTest extends FlowScenarioBase {
         milletId = marketingService.campaigns().stream()
                 .filter(c -> c.getTemplateName().equals("new_millet_loaf")).findFirst().orElseThrow().getId();
         when(whatsAppClient.sendMarketingTemplate(anyString(), anyString(), anyString(), any(), anyList(), anyList()))
-                .thenReturn(SendOutcome.SENT);
+                .thenReturn(SendResult.sent("wamid.A1"));
     }
 
     @AfterEach
@@ -81,6 +81,36 @@ class AdminMarketingControllerTest extends FlowScenarioBase {
                 .andExpect(content().string(Matchers.containsString("badge bg-warning text-dark\">Sent ")))
                 .andExpect(content().string(Matchers.containsString("data-sent=\"true\"")))
                 .andExpect(content().string(Matchers.not(Matchers.containsString("checked=\"checked\" data-sent=\"true\""))));
+
+        marketingService.recordDeliveryStatus("wamid.A1", "failed", "131049");
+
+        mvc.perform(get("/admin/marketing").param("campaign", milletId.toString()).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Matchers.containsString("badge bg-danger\">Not delivered ")))
+                .andExpect(content().string(Matchers.containsString("Try again in a day or two.")))
+                .andExpect(content().string(Matchers.containsString("data-failed=\"true\"")));
+    }
+
+    @Test
+    void optedOutCustomer_canBeOptedBackIn() throws Exception {
+        customer.setMarketingOptIn(false);
+        customerRepository.save(customer);
+
+        mvc.perform(get("/admin/marketing").param("campaign", milletId.toString()).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Matchers.containsString("/admin/marketing/customers/" + customer.getId()
+                        + "/opt-in?campaign=" + milletId)))
+                .andExpect(content().string(Matchers.containsString("id=\"optInForm\"")));
+
+        mvc.perform(post("/admin/marketing/customers/" + customer.getId() + "/opt-in")
+                        .param("campaign", milletId.toString()).with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/admin/marketing?campaign=" + milletId))
+                .andExpect(flash().attribute("flash", "Test User will get promotions again."));
+        assertThat(customerRepository.findById(customer.getId()).orElseThrow().isMarketingOptIn()).isTrue();
+
+        mvc.perform(post("/admin/marketing/customers/999999/opt-in").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/admin/marketing"))
+                .andExpect(flash().attribute("error", "Customer not found."));
     }
 
     @Test
