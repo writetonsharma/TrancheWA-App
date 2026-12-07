@@ -55,11 +55,15 @@ public class StorefrontCatalogService {
                 if (isActive(item)) active.add(item);
             }
         }
-        List<StorefrontDtos.ShoppingDate> dates = baseDates.stream().map(date ->
-                new StorefrontDtos.ShoppingDate(date,
-                        (int) Math.min(WebRetailPolicy.LIMIT, Math.max(0L, deliveryRules.remainingCapacity(date))),
-                        active.stream().filter(item -> deliveryRules.itemDeliverableOn(
-                                item.getName(), date, friendsAndFamily)).map(MenuItem::getId).toList())).toList();
+        List<StorefrontDtos.ShoppingDate> dates = baseDates.stream().map(date -> {
+            long oven = deliveryRules.remainingCapacity(date);
+            long quick = deliveryRules.remainingQuickCapacity(date);
+            // While the day has room, an item whose own pool (oven or quick) is full is not offered on it.
+            return new StorefrontDtos.ShoppingDate(date, (int) Math.min(WebRetailPolicy.LIMIT, oven + quick),
+                    active.stream().filter(item -> (oven + quick == 0 || (item.isQuickBake() ? quick : oven) > 0)
+                            && deliveryRules.itemDeliverableOn(item.getName(), date, friendsAndFamily))
+                            .map(MenuItem::getId).toList());
+        }).toList();
         List<StorefrontDtos.ShoppingItem> items = new ArrayList<>();
         for (MenuItem item : active) {
             if (selected != null && !deliveryRules.itemDeliverableOn(item.getName(), selected, friendsAndFamily)) continue;
@@ -89,9 +93,8 @@ public class StorefrontCatalogService {
                 .stream().filter(offer -> offer.isLiveAt(now))
                 .map(offer -> new StorefrontDtos.PublishedOffer(offer.getLabel(), offer.getKind().name(),
                         offer.getPercent(), offer.getThresholdAmount(), offer.getGiftLabel())).toList();
-        DeliveryRules.CartFlags flags = new DeliveryRules.CartFlags(false, false, 0, false);
         List<LocalDate> dates = deliveryRules.upcomingDeliverableDays(7).stream()
-                .filter(date -> deliveryRules.hasCapacity(date, flags)).toList();
+                .filter(deliveryRules::hasAnyCapacity).toList();
         return new StorefrontDtos.Catalog(List.copyOf(items), offers, dates);
     }
 
@@ -158,12 +161,14 @@ public class StorefrontCatalogService {
 
         List<CartPricingService.Line> pricingLines = new ArrayList<>();
         int itemCount = 0; // At most 40 * 99, after input validation.
+        int quickCount = 0;
         for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
             MenuItem item = menu.get(entry.getKey());
             int quantity = entry.getValue();
             BigDecimal subtotal = item.getPrice().multiply(BigDecimal.valueOf(quantity));
             pricingLines.add(new CartPricingService.Line(item, quantity, subtotal));
             itemCount += quantity;
+            if (item.isQuickBake()) quickCount += quantity;
         }
         CartPricingService.Price price = pricingLines.isEmpty() ? CartPricingService.Price.empty()
                 : pricingService.price(pricingLines, customer, date, null, code);
@@ -179,7 +184,7 @@ public class StorefrontCatalogService {
         } else if (date == null) {
             problems.add(new StorefrontDtos.Problem("DATE_REQUIRED", "Choose a delivery date."));
         } else if (!deliveryRules.hasCapacity(date,
-                new DeliveryRules.CartFlags(false, false, itemCount, friendsAndFamily))) {
+                new DeliveryRules.CartFlags(false, false, itemCount, friendsAndFamily, quickCount))) {
             problems.add(new StorefrontDtos.Problem("FULLY_BOOKED", "This delivery date is fully booked."));
         }
         return new CodeQuote(new StorefrontDtos.Quote(List.copyOf(lines), price.listSubtotal(), price.discountAmount(),

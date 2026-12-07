@@ -99,6 +99,19 @@ class CapacityBoundaryTest extends FlowScenarioBase {
     }
 
     @Test
+    void quickBakesUseTheirOwnCapWhenTheOvenIsFull() {
+        LocalDate date = friday();
+        order(date, rules.getDailyCapacity(), OrderStatus.PENDING_CONFIRMATION, "Classic Table White");
+        Order cakes = order(date, rules.getQuickCapacity(), OrderStatus.DRAFT, "Vanilla Tea Cake");
+        orderService.confirm(cakes);
+        assertOrderStatus(cakes.getId(), OrderStatus.PENDING_CONFIRMATION);
+
+        Order oneMore = order(date, 1, OrderStatus.DRAFT, "Almond Biscotti");
+        assertThatThrownBy(() -> orderService.confirm(oneMore)).hasMessage("FULLY_BOOKED");
+        assertOrderStatus(oneMore.getId(), OrderStatus.DRAFT);
+    }
+
+    @Test
     void pendingGrowthAndRevivalRecheckCapacityAndStaleRepricingCannotResurrect() {
         LocalDate date = friday();
         Order reserved = order(date, rules.getDailyCapacity(), OrderStatus.PENDING_CONFIRMATION, "Classic Table White");

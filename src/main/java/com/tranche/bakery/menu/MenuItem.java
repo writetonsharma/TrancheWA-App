@@ -40,4 +40,8 @@ public class MenuItem {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    // Baking-powder bakes and no-bake extras: counted against the quick daily cap, not the oven (bread) cap.
+    @Column(name = "quick_bake", nullable = false)
+    private boolean quickBake;
 }

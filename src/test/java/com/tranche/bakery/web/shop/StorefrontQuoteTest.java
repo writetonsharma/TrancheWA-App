@@ -402,13 +402,33 @@ class StorefrontQuoteTest {
     @Test
     void capacityDoesNotReserveOrRevealCounts() throws Exception {
         LocalDate date = future(DayOfWeek.FRIDAY);
-        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses())).thenReturn(15L);
+        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses(), false)).thenReturn(15L);
         mvc.perform(post("/api/quote").contentType(MediaType.APPLICATION_JSON).content(request(1, date)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.valid").value(false))
                 .andExpect(jsonPath("$.problems[0].message").value("This delivery date is fully booked."));
         verify(orders, never()).save(any());
         verify(orderItems, never()).save(any());
         verifyNoInteractions(payments, gateway);
+    }
+
+    @Test
+    void quickBakesHaveTheirOwnDailyCap() throws Exception {
+        ReflectionTestUtils.setField(rules, "quickCapacity", 30);
+        MenuItem cake = addItem(2L, "Tea cake", "450");
+        cake.setQuickBake(true);
+        LocalDate date = rules.upcomingDeliverableDays(7).get(0);
+        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses(), false)).thenReturn(15L);
+
+        var day = service.shopping(mapper.readTree("{}"), null).dates().get(0);
+        assertThat(day.maxItems()).isEqualTo(5);
+        assertThat(day.itemIds()).contains(2L).doesNotContain(1L);
+        String cakeOnly = "{\"lines\":[{\"itemId\":2,\"quantity\":3}],\"date\":\"" + date + "\"}";
+        assertThat(service.quote(mapper.readTree(cakeOnly), null).valid()).isTrue();
+        assertThat(service.quote(mapper.readTree(request(1, date)), null).valid()).isFalse();
+
+        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses(), true)).thenReturn(28L);
+        assertThat(service.quote(mapper.readTree(cakeOnly), null).problems())
+                .extracting(StorefrontDtos.Problem::code).containsExactly("FULLY_BOOKED");
     }
 
     @Test
@@ -560,7 +580,7 @@ class StorefrontQuoteTest {
         @CsvSource({"0,5", "9,5", "10,5", "11,4", "14,1", "15,0", "25,0"})
         void shoppingKeepsFullDatesAndClampsRetailAllowance(long booked, int allowance) throws Exception {
         LocalDate date = rules.upcomingDeliverableDays(7).get(0);
-        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses())).thenReturn(booked);
+        when(orderItems.sumBookedQuantity(date, DeliveryRules.capacityStatuses(), false)).thenReturn(booked);
         var snapshot = service.shopping(mapper.readTree("{}"), null);
         assertThat(snapshot.dates()).hasSize(7);
         assertThat(snapshot.dates().get(0).date()).isEqualTo(date);

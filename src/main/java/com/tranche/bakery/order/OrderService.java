@@ -529,10 +529,16 @@ public class OrderService {
                 !deliveryRules.itemDeliverableOn(i.getMenuItem().getName(), date, friendsAndFamily))) {
             throw new CapacityReservationException("INVALID_DELIVERY_DATE");
         }
-        long quantity = items.stream().mapToLong(i -> i.getQuantity()).sum();
-        long others = orderItemRepository.sumBookedQuantityExcludingOrder(
-                date, DeliveryRules.capacityStatuses(), order.getId());
-        if (others + quantity > deliveryRules.getDailyCapacity()) throw new CapacityReservationException("FULLY_BOOKED");
+        long quick = items.stream().filter(i -> i.getMenuItem().isQuickBake()).mapToLong(i -> i.getQuantity()).sum();
+        long oven = items.stream().mapToLong(i -> i.getQuantity()).sum() - quick;
+        if (oven > 0 && orderItemRepository.sumBookedQuantityExcludingOrder(date, DeliveryRules.capacityStatuses(),
+                order.getId(), false) + oven > deliveryRules.getDailyCapacity()) {
+            throw new CapacityReservationException("FULLY_BOOKED");
+        }
+        if (quick > 0 && orderItemRepository.sumBookedQuantityExcludingOrder(date, DeliveryRules.capacityStatuses(),
+                order.getId(), true) + quick > deliveryRules.getQuickCapacity()) {
+            throw new CapacityReservationException("FULLY_BOOKED");
+        }
     }
 
     private List<OrderItem> freshItems(Order order) {

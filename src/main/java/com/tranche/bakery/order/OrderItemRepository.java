@@ -19,17 +19,19 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     // Gift hampers are billed, not baked, so billing-only categories never consume the day's retail capacity.
     @Query("select coalesce(sum(oi.quantity), 0) from OrderItem oi "
             + "where oi.order.deliveryDate = :date and oi.order.status in :statuses "
-            + "and oi.menuItem.category.retailVisible = true")
+            + "and oi.menuItem.category.retailVisible = true and oi.menuItem.quickBake = :quick")
     long sumBookedQuantity(@Param("date") LocalDate date,
-                           @Param("statuses") Collection<OrderStatus> statuses);
+                           @Param("statuses") Collection<OrderStatus> statuses,
+                           @Param("quick") boolean quick);
 
     @Query("select coalesce(sum(oi.quantity), 0) from OrderItem oi "
             + "where oi.order.deliveryDate = :date and oi.order.status in :statuses "
-            + "and oi.menuItem.category.retailVisible = true "
+            + "and oi.menuItem.category.retailVisible = true and oi.menuItem.quickBake = :quick "
             + "and oi.order.id <> :excludeOrderId")
     long sumBookedQuantityExcludingOrder(@Param("date") LocalDate date,
                                          @Param("statuses") Collection<OrderStatus> statuses,
-                                         @Param("excludeOrderId") Long excludeOrderId);
+                                         @Param("excludeOrderId") Long excludeOrderId,
+                                         @Param("quick") boolean quick);
 
     @Query("select coalesce(sum(oi.quantity), 0) from OrderItem oi where oi.order.id = :orderId")
     int sumQuantityByOrderId(@Param("orderId") Long orderId);

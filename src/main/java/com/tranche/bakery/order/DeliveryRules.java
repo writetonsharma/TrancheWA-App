@@ -22,8 +22,9 @@ import java.util.Set;
  *  - Bagels need 48h notice (18h cold fermentation) and plum cakes rest 24h after baking
  *    -> one extra lead day for any cart containing them.
  *  - Focaccia and sweet rolls are weekend-only (Friday, Saturday, Sunday).
- *  - Daily capacity: once a delivery day is fully booked (default 15 items),
- *    it is no longer offered.
+ *  - Daily capacity, two pools: oven bakes (yeasted, default 15 items) and quick bakes
+ *    (menu items flagged quickBake, default 30). A cart must fit both pools; the website
+ *    offers a day while either pool has room.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,6 +37,9 @@ public class DeliveryRules {
 
     @Value("${bakery.order.daily-capacity:15}")
     private int dailyCapacity;
+
+    @Value("${bakery.order.quick-capacity:30}")
+    private int quickCapacity;
 
     private final Set<DayOfWeek> closedDays = EnumSet.noneOf(DayOfWeek.class);
 
@@ -78,7 +82,13 @@ public class DeliveryRules {
         return BATCH_DEMAND_STATUSES;
     }
 
-    public record CartFlags(boolean needsExtraDay, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily) {}
+    /** itemCount is every item in the cart; quickCount is the part of it that uses the quick cap. */
+    public record CartFlags(boolean needsExtraDay, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily,
+                            int quickCount) {
+        public CartFlags(boolean needsExtraDay, boolean hasWeekendOnly, int itemCount, boolean friendsAndFamily) {
+            this(needsExtraDay, hasWeekendOnly, itemCount, friendsAndFamily, 0);
+        }
+    }
 
     /** Bagels (cold ferment) and plum cakes (rested 24 h after baking) need one extra day of notice. */
     private static boolean needsExtraDay(String lowerName) {
@@ -98,15 +108,17 @@ public class DeliveryRules {
         boolean extraDay = false;
         boolean hasWeekendOnly = false;
         int itemCount = 0;
+        int quickCount = 0;
         if (orderId != null) {
             for (OrderItem item : orderItemRepository.findAllByOrderId(orderId)) {
                 String name = item.getMenuItem().getName().toLowerCase();
                 if (needsExtraDay(name)) extraDay = true;
                 if (isWeekendOnly(name)) hasWeekendOnly = true;
                 itemCount += item.getQuantity();
+                if (item.getMenuItem().isQuickBake()) quickCount += item.getQuantity();
             }
         }
-        return new CartFlags(extraDay, hasWeekendOnly, itemCount, friendsAndFamily);
+        return new CartFlags(extraDay, hasWeekendOnly, itemCount, friendsAndFamily, quickCount);
     }
 
     /** The next {@code count} deliverable days (ignoring cart constraints), for nudges. */
@@ -127,20 +139,35 @@ public class DeliveryRules {
         return dailyCapacity;
     }
 
-    /** Items already reserved for a delivery date across active orders. */
-    public long bookedQuantity(LocalDate date) {
-        return orderItemRepository.sumBookedQuantity(date, CAPACITY_STATUSES);
+    public int getQuickCapacity() {
+        return quickCapacity;
     }
 
-    /** Remaining capacity for a delivery date (never negative). */
+    /** Oven (non-quick) items already reserved for a delivery date across active orders. */
+    public long bookedQuantity(LocalDate date) {
+        return orderItemRepository.sumBookedQuantity(date, CAPACITY_STATUSES, false);
+    }
+
+    /** Remaining oven capacity for a delivery date (never negative). */
     public long remainingCapacity(LocalDate date) {
         return Math.max(0, dailyCapacity - bookedQuantity(date));
     }
 
-    /** Whether a date can still fit this cart (at least 1 item if the cart is empty). */
+    /** Remaining quick-bake capacity for a delivery date (never negative). */
+    public long remainingQuickCapacity(LocalDate date) {
+        return Math.max(0, quickCapacity - orderItemRepository.sumBookedQuantity(date, CAPACITY_STATUSES, true));
+    }
+
+    /** Each pool must fit its share of the cart; an empty cart (chat date-first) needs one oven slot. */
     public boolean hasCapacity(LocalDate date, CartFlags flags) {
-        int needed = Math.max(1, flags.itemCount());
-        return remainingCapacity(date) >= needed;
+        int oven = flags.itemCount() <= 0 ? 1 : flags.itemCount() - flags.quickCount();
+        return (oven <= 0 || remainingCapacity(date) >= oven)
+                && (flags.quickCount() <= 0 || remainingQuickCapacity(date) >= flags.quickCount());
+    }
+
+    /** Whether a day has room in either pool. */
+    public boolean hasAnyCapacity(LocalDate date) {
+        return remainingCapacity(date) > 0 || remainingQuickCapacity(date) > 0;
     }
 
     /** Earliest deliverable date given the cutoff and the extra lead day (bagels, plum cakes). */

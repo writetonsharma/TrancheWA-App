@@ -60,6 +60,7 @@ public class MenuSyncService implements ApplicationRunner {
                 item.setDisplayOrder(itemJson.getDisplayOrder());
                 item.setListTitle(itemJson.getListTitle());
                 item.setWeightLabel(itemJson.getWeightLabel());
+                item.setQuickBake(itemJson.isQuickBake());
                 if (itemJson.getDescription() != null) {
                     item.setDescription(itemJson.getDescription());
                 }
@@ -117,6 +118,7 @@ public class MenuSyncService implements ApplicationRunner {
             private BigDecimal price;
             private int displayOrder;
             private String description;
+            private boolean quickBake;
         }
     }
 }
