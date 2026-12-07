@@ -44,7 +44,8 @@
         One code per campaign (e.g. INSTA10 for an Instagram ad) so you can see where orders come from.
         Customers type the code at website checkout. It is a % off the selling price and does <strong>not</strong>
         stack: the customer pays whichever is lower, their usual price or the code price.
-        Categories marked not discountable stay at full price. Codes work through the end date (IST), website only.
+        Categories marked not discountable (e.g. Christmas Specials) stay at full price unless you tick
+        <em>Also full-price items</em> on the code. Codes work through the end date (IST), website only.
       </p>
       <form th:action="@{/admin/promo-codes/create}" method="post" class="row g-2 align-items-end">
         <div class="col-auto">
@@ -66,6 +67,10 @@
           <label class="form-label small mb-0" for="new-note">Note (campaign)</label>
           <input id="new-note" type="text" name="note" class="form-control form-control-sm" maxlength="200"
                  placeholder="Instagram reel, Dec week 1">
+        </div>
+        <div class="col-auto form-check ms-2 mb-1">
+          <input id="new-full-price" type="checkbox" name="includesFullPrice" value="true" class="form-check-input">
+          <label class="form-check-label small" for="new-full-price">Also full-price items (Christmas)</label>
         </div>
         <div class="col-auto">
           <button type="submit" class="btn btn-sm btn-success">Create</button>
@@ -111,6 +116,7 @@
                 <span th:if="${!row.promo.active}" class="badge bg-dark">Off</span>
                 <div class="small text-muted"
                      th:text="${row.promo.percent.stripTrailingZeros().toPlainString()} + '% off, until ' + ${#temporals.format(row.promo.endsOn, 'd MMM yyyy')}"></div>
+                <div class="small text-muted" th:if="${row.promo.includesFullPrice}">Includes full-price items</div>
               </td>
               <td class="text-end" th:text="${row.stats.orders}">0</td>
               <td class="text-end">&#8377;<span th:text="${#numbers.formatDecimal(row.stats.revenue, 1, 'COMMA', 0, 'POINT')}">0</span></td>
@@ -124,6 +130,10 @@
                          required th:value="${row.promo.endsOn}" title="Last day">
                   <input type="text" name="note" class="form-control form-control-sm" maxlength="200"
                          th:value="${row.promo.note}" placeholder="Note">
+                  <label class="form-check small text-nowrap mb-0 align-self-center" title="Also discount full-price items such as Christmas Specials">
+                    <input type="checkbox" name="includesFullPrice" value="true" class="form-check-input"
+                           th:checked="${row.promo.includesFullPrice}"> Full-price too
+                  </label>
                   <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
                 </form>
               </td>

@@ -131,6 +131,21 @@ class CartPricingPromoCodeTest {
     }
 
     @Test
+    void fullPriceCodeAlsoDiscountsFullPriceCategories() {
+        usualPrice("200", "0", null, false);
+        var christmas = new CartPricingService.CodeDiscount("XMAS10", new BigDecimal("10"), true);
+        var price = pricing.price(List.of(line("200", false)), null, null, null, christmas);
+        assertThat(price.promoCode()).isEqualTo("XMAS10");
+        assertThat(price.discountAmount()).isEqualByComparingTo("20");
+        assertThat(price.totalAmount()).isEqualByComparingTo("245"); // 180 + 65 delivery
+
+        usualPrice("290", "10", "Launch 10% off", false);
+        price = pricing.price(List.of(line("100", true), line("200", false)), null, null, null, christmas);
+        assertThat(price.discountAmount()).isEqualByComparingTo("30"); // 10% of the whole 300
+        assertThat(price.totalAmount()).isEqualByComparingTo("270"); // 270 clears free delivery at 250
+    }
+
+    @Test
     void noCodeMatchesTheFourArgumentPrice() {
         usualPrice("80", "20", "Launch 20% off", false);
         assertThat(pricing.price(List.of(line("100", true)), null, null, null, null))

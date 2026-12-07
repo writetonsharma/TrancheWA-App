@@ -34,8 +34,12 @@ public class CartPricingService {
     /** Subtotal is the caller's list-price snapshot, NOT a recalculation at today's menu price. */
     public record Line(MenuItem item, int quantity, BigDecimal subtotal) {}
 
-    /** A website promo code: percent off the selling price of discountable lines. */
-    public record CodeDiscount(String code, BigDecimal percent) {}
+    /** A website promo code: percent off the selling price of discountable lines, or of every line. */
+    public record CodeDiscount(String code, BigDecimal percent, boolean includesFullPrice) {
+        public CodeDiscount(String code, BigDecimal percent) {
+            this(code, percent, false);
+        }
+    }
 
     /** promoCode is set only when a CodeDiscount beat the customer's normal price. */
     public record Price(BigDecimal listSubtotal, BigDecimal discountAmount, String discountLabel,
@@ -142,8 +146,10 @@ public class CartPricingService {
 
         String giftLabel = promo.giftLabel();
         String appliedCode = null;
-        if (code != null && discountableSubtotal.signum() > 0) {
-            BigDecimal codeDiscount = discountableSubtotal.multiply(code.percent())
+        BigDecimal codeBase = code == null ? BigDecimal.ZERO
+                : code.includesFullPrice() ? listSubtotal : discountableSubtotal;
+        if (code != null && codeBase.signum() > 0) {
+            BigDecimal codeDiscount = codeBase.multiply(code.percent())
                     .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
             BigDecimal codeItemsTotal = listSubtotal.subtract(codeDiscount);
             if (codeItemsTotal.compareTo(itemsTotal) < 0) {

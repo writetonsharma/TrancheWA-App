@@ -70,7 +70,8 @@ public class AdminPromoCodesController {
     @PostMapping("/create")
     public String create(@RequestParam String code, @RequestParam(required = false) BigDecimal percent,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endsOn,
-                         @RequestParam(required = false) String note, RedirectAttributes ra) {
+                         @RequestParam(required = false) String note,
+                         @RequestParam(defaultValue = "false") boolean includesFullPrice, RedirectAttributes ra) {
         String normalized = PromoCode.normalize(code);
         String problem = normalized == null
                 ? "Code must be 3-20 letters, digits or dashes, starting with a letter or digit."
@@ -87,6 +88,7 @@ public class AdminPromoCodesController {
         promo.setPercent(percent);
         promo.setEndsOn(endsOn);
         promo.setNote(cleanNote(note));
+        promo.setIncludesFullPrice(includesFullPrice);
         promoCodes.save(promo);
         ra.addFlashAttribute("flash", "Created " + normalized + ".");
         return "redirect:/admin/promo-codes";
@@ -95,7 +97,8 @@ public class AdminPromoCodesController {
     @PostMapping("/update/{id}")
     public String update(@PathVariable Long id, @RequestParam(required = false) BigDecimal percent,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endsOn,
-                         @RequestParam(required = false) String note, RedirectAttributes ra) {
+                         @RequestParam(required = false) String note,
+                         @RequestParam(defaultValue = "false") boolean includesFullPrice, RedirectAttributes ra) {
         PromoCode promo = promoCodes.findById(id).orElse(null);
         if (promo == null) {
             ra.addFlashAttribute("error", "Promo code not found.");
@@ -109,6 +112,7 @@ public class AdminPromoCodesController {
         promo.setPercent(percent);
         promo.setEndsOn(endsOn);
         promo.setNote(cleanNote(note));
+        promo.setIncludesFullPrice(includesFullPrice);
         promoCodes.save(promo);
         ra.addFlashAttribute("flash", "Updated " + promo.getCode() + ".");
         return "redirect:/admin/promo-codes";

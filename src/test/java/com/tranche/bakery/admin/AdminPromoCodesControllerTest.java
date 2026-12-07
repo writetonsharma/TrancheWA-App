@@ -53,6 +53,7 @@ class AdminPromoCodesControllerTest {
         var promo = promoCodes.findByCode("ZZA-INSTA").orElseThrow();
         assertThat(promo.getPercent()).isEqualByComparingTo("12.5");
         assertThat(promo.isActive()).isTrue();
+        assertThat(promo.isIncludesFullPrice()).isFalse();
 
         mvc.perform(get("/admin/promo-codes").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
@@ -61,14 +62,18 @@ class AdminPromoCodesControllerTest {
                 .andExpect(content().string(Matchers.containsString("Instagram reel")));
 
         mvc.perform(post("/admin/promo-codes/update/" + promo.getId()).with(user("admin").roles("ADMIN")).with(csrf())
-                        .param("percent", "30").param("endsOn", endsOn()).param("note", ""))
+                        .param("percent", "30").param("endsOn", endsOn()).param("note", "")
+                        .param("includesFullPrice", "true"))
                 .andExpect(flash().attribute("flash", "Updated ZZA-INSTA."));
+        mvc.perform(get("/admin/promo-codes").with(user("admin").roles("ADMIN")))
+                .andExpect(content().string(Matchers.containsString("Includes full-price items")));
         mvc.perform(post("/admin/promo-codes/toggle/" + promo.getId()).with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(flash().attribute("flash", "ZZA-INSTA is now OFF."));
         promo = promoCodes.findByCode("ZZA-INSTA").orElseThrow();
         assertThat(promo.getPercent()).isEqualByComparingTo("30");
         assertThat(promo.getNote()).isNull();
         assertThat(promo.isActive()).isFalse();
+        assertThat(promo.isIncludesFullPrice()).isTrue();
     }
 
     @Test

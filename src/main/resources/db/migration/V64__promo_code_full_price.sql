@@ -1,0 +1,1 @@
+ALTER TABLE promo_codes ADD COLUMN includes_full_price BOOLEAN NOT NULL DEFAULT FALSE;

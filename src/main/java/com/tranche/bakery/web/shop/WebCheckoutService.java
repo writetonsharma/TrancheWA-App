@@ -123,7 +123,7 @@ public class WebCheckoutService {
         if (code == null) return null;
         LocalDate today = LocalDate.ofInstant(clock.instant(), IST);
         return promoCodes.findByCode(code).filter(p -> p.isLiveOn(today))
-                .map(p -> new CartPricingService.CodeDiscount(p.getCode(), p.getPercent())).orElse(null);
+                .map(p -> new CartPricingService.CodeDiscount(p.getCode(), p.getPercent(), p.isIncludesFullPrice())).orElse(null);
     }
 
     private StorefrontCatalogService.CodeQuote withCode(WebCartService.Cart cart, Customer customer,

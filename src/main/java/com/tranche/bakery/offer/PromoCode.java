@@ -43,6 +43,10 @@ public class PromoCode {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Also discounts categories that are otherwise always full price (e.g. Christmas Specials). */
+    @Column(name = "includes_full_price", nullable = false)
+    private boolean includesFullPrice;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
