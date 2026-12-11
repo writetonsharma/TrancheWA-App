@@ -211,6 +211,20 @@ class CustomerNotifierTest {
     }
 
     @Test
+    void pinRequest_outOfWindow_sendsTemplateWithNotNowReplyAndFallsBackWithoutButtons() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        Customer customer = order("Naveen Sharma", "9199", "TRB-1", OUT_OF_WINDOW).getCustomer();
+        when(client.sendTemplateWithButtons("9199", "delivery_pin_request", List.of("Naveen"), List.of("pin_skip")))
+                .thenReturn(SendOutcome.FAILED);
+        when(client.sendTemplate("9199", "delivery_pin_request", List.of("Naveen"))).thenReturn(SendOutcome.SENT);
+
+        SendOutcome outcome = new CustomerNotifier(client, mock(ReceiptService.class)).pinRequest(customer, "prompt", List.of());
+
+        assertThat(outcome).isEqualTo(SendOutcome.SENT);
+        verify(client, never()).sendButtons(any(), any(), any());
+    }
+
+    @Test
     void creditAdded_outOfWindow_sendsTemplateWithAmountAndBalance() {
         WhatsAppClient client = mock(WhatsAppClient.class);
         Customer customer = order("Naveen Sharma", "9199", "TRB-1", OUT_OF_WINDOW).getCustomer();

@@ -66,6 +66,15 @@ class AdminOrderViewTest {
         assertThat(view(legacy).mapsUrl()).isEqualTo("https://maps.google.com/?q=28.500000,77.200000");
     }
 
+    @Test
+    void freeGiftIsListedWithTheItems() {
+        Order order = order(OrderChannel.WEB);
+        order.setGiftLabel("Complimentary roll");
+        assertThat(view(order).itemsSummary()).endsWith("FREE: Complimentary roll \u00d7 1");
+        order.setGiftLabel(" ");
+        assertThat(view(order).itemsSummary()).doesNotContain("FREE");
+    }
+
     private static AdminOrderView view(Order order) {
         return AdminOrderView.of(order, List.of(), null);
     }

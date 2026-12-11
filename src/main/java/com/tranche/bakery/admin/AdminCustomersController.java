@@ -20,6 +20,7 @@ public class AdminCustomersController {
 
     private final CustomerRepository customerRepository;
     private final CustomerNotifier customerNotifier;
+    private final PinRequestService pinRequests;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, Model model) {
@@ -113,6 +114,26 @@ public class AdminCustomersController {
                     : " The WhatsApp message could not be sent (" + outcome + ").";
         }
         redirectAttributes.addFlashAttribute("flash", message);
+        return "redirect:/admin/customers/" + id;
+    }
+
+    @PostMapping("/{id}/request-pin")
+    public String requestPin(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        Customer customer = customerRepository.findById(id).orElse(null);
+        if (customer == null) {
+            redirectAttributes.addFlashAttribute("error", "Customer not found.");
+            return "redirect:/admin/customers";
+        }
+        switch (pinRequests.request(customer)) {
+            case SENT -> redirectAttributes.addFlashAttribute("flash",
+                    "Pin request sent. When they share a location on WhatsApp, it is saved to their account.");
+            case BUSY -> redirectAttributes.addFlashAttribute("error",
+                    "The customer is in the middle of a payment in chat. Try again after it is settled.");
+            case NO_PHONE -> redirectAttributes.addFlashAttribute("error", "This customer has no WhatsApp number.");
+            case NOT_SENT -> redirectAttributes.addFlashAttribute("error",
+                    "The WhatsApp message could not be sent. Outside the 24-hour window it needs the approved "
+                            + "delivery_pin_request template.");
+        }
         return "redirect:/admin/customers/" + id;
     }
 

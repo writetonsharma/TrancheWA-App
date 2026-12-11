@@ -133,7 +133,12 @@
               </thead>
               <tbody>
                 <tr th:each="v : ${thread.orders()}">
-                  <td th:text="${v.order.orderNumber ?: v.order.id}"></td>
+                  <td>
+                    <span th:text="${v.order.orderNumber ?: v.order.id}"></span>
+                    <a th:if="${v.order.subscriptionId == null and v.order.status.name() matches 'CONFIRMED|IN_BAKING|OUT_FOR_DELIVERY|COMPLETED'}"
+                       th:href="${v.order.source != null and v.order.source.name() == 'COMMERCIAL'} ? @{/admin/commercial/{id}/receipt(id=${v.order.id})} : @{/admin/orders/{id}/receipt(id=${v.order.id})}"
+                       target="_blank" class="ms-1 small">receipt</a>
+                  </td>
                   <td><span class="badge bg-secondary" th:text="${v.order.status.name()}"></span></td>
                   <td>
                     <span th:if="${v.order.status.name() == 'COMPLETED' or v.order.status.name() == 'CANCELLED'}"

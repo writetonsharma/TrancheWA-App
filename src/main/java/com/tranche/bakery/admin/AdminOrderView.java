@@ -35,6 +35,9 @@ public record AdminOrderView(
                 .map(i -> i.getMenuItem().getName() + " × " + i.getQuantity()
                         + (i.getNote() != null ? " (" + i.getNote() + ")" : ""))
                 .collect(Collectors.joining(", "));
+        if (order.getGiftLabel() != null && !order.getGiftLabel().isBlank()) {
+            summary += " + \uD83C\uDF81 FREE: " + order.getGiftLabel().trim() + " \u00d7 1";
+        }
 
         return new AdminOrderView(order, items, payment, mapsUrl, summary, subscription);
     }

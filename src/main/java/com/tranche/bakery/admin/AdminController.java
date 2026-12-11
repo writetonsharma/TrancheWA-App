@@ -120,6 +120,17 @@ public class AdminController {
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(qrImage);
     }
 
+    @GetMapping("/orders/{id}/receipt")
+    @ResponseBody
+    public ResponseEntity<byte[]> receipt(@PathVariable Long id) {
+        byte[] pdf = adminService.receiptPdf(id);
+        if (pdf == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=Tranche-Receipt-" + id + ".pdf")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @PostMapping("/orders/{id}/approve-payment")
     public String approvePayment(@PathVariable Long id,
                                  @RequestParam(required = false) String returnTo,

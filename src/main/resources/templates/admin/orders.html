@@ -152,6 +152,9 @@
                   <button type="submit" class="btn btn-sm btn-primary"
                           onclick="return confirm('Mark this order as completed?')">Complete</button>
                 </form>
+                <a th:if="${v.order.subscriptionId == null and v.order.status.name() matches 'CONFIRMED|IN_BAKING|OUT_FOR_DELIVERY|COMPLETED'}"
+                   th:href="${v.order.source != null and v.order.source.name() == 'COMMERCIAL'} ? @{/admin/commercial/{id}/receipt(id=${v.order.id})} : @{/admin/orders/{id}/receipt(id=${v.order.id})}"
+                   target="_blank" class="btn btn-sm btn-outline-success" title="The receipt as the customer received it">Receipt</a>
                 <form th:action="@{/admin/orders/{id}/toggle-notify(id=${v.order.id})}" method="post" class="d-inline">
                   <input type="hidden" name="returnTo" th:value="@{/admin/orders(from=${fFrom},to=${fTo},status=${fStatus},customer=${fCustomer},page=${orderPage.page})}">
                   <button type="submit" class="btn btn-sm"

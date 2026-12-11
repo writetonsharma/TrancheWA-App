@@ -67,7 +67,7 @@
             <tr><th>Product</th><th>Total Quantity</th><th># Orders</th></tr>
           </thead>
           <tbody>
-            <tr th:each="b : ${sheet.aggregate}">
+            <tr th:each="b : ${sheet.aggregate}" th:classappend="${#strings.endsWith(b.itemName, '(free gift)')} ? 'table-warning'">
               <td th:text="${b.itemName}"></td>
               <td class="qty-big" th:text="${b.totalQuantity}"></td>
               <td th:text="${b.orderCount}"></td>

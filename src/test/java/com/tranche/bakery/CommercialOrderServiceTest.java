@@ -151,6 +151,28 @@ class CommercialOrderServiceTest extends FlowScenarioBase {
     }
 
     @Test
+    void bakeListIncludesFreeGifts() {
+        MenuItem lemon = itemRepository.findFirstByNameAndActiveTrue("Lemon Tea Cake").orElseThrow();
+        LocalDate delivery = LocalDate.now().plusDays(3);
+        Order order = commercialOrderService.createInvoice(
+                "Ravi", "9876543211", "Cafe Aroma", delivery, "12 MG Road", null,
+                BigDecimal.ZERO, SellerProfileType.COMPANY, false,
+                List.of(new CommercialOrderService.Line(lemon.getId(), null, new BigDecimal("350"), 2, false)));
+        commercialOrderService.markPaid(order.getId());
+        jdbcTemplate.update("UPDATE orders SET gift_label='Complimentary roll' WHERE id=?", order.getId());
+
+        assertThat(adminService.buildBakeList(delivery)).contains(
+                new com.tranche.bakery.admin.BakeListItem("Lemon Tea Cake", 2, 1),
+                new com.tranche.bakery.admin.BakeListItem("Complimentary roll (free gift)", 1, 1));
+
+        assertThat(adminService.receiptPdf(order.getId())).as("commercial receipts come from the Commercial page").isNull();
+        jdbcTemplate.update("UPDATE orders SET source='RETAIL' WHERE id=?", order.getId());
+        assertThat(adminService.receiptPdf(order.getId())).isNotEmpty();
+        jdbcTemplate.update("UPDATE orders SET status='CANCELLED' WHERE id=?", order.getId());
+        assertThat(adminService.receiptPdf(order.getId())).as("only paid orders have a receipt").isNull();
+    }
+
+    @Test
     void hampers_areBillableAtADiscount_butNeverBakedOrCounted() {
         MenuItem regular = itemRepository.findFirstByNameAndActiveTrue("Regular Gift Hamper").orElseThrow();
         MenuItem premium = itemRepository.findFirstByNameAndActiveTrue("Premium Gift Hamper").orElseThrow();

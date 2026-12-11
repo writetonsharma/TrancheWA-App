@@ -49,6 +49,7 @@ public class CustomerNotifier {
     static final String T_PAYMENT_LINK = "order_payment_link";
     static final String T_INVOICE = "commercial_invoice";
     static final String T_CREDIT_ADDED = "account_credit_added";
+    static final String T_PIN_REQUEST = "delivery_pin_request";
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM");
 
@@ -312,6 +313,17 @@ public class CustomerNotifier {
                 whatsAppClient.sendTemplate(phone, T_SUB_RENEWAL, List.of(firstName(customer.getName()), day));
             }
         }
+    }
+
+    /** Delivery pin request. In window: the chat prompt with its buttons; else the delivery_pin_request template. */
+    public SendOutcome pinRequest(Customer customer, String inWindowBody, List<WhatsAppMessage.Button> buttons) {
+        if (customer == null || customer.getPhone() == null || customer.getPhone().isBlank()) return SendOutcome.FAILED;
+        String phone = customer.getPhone();
+        if (withinWindow(customer)) return whatsAppClient.sendButtons(phone, inWindowBody, buttons);
+        List<String> params = List.of(firstName(customer.getName()));
+        // The template's "Not now" quick reply maps to the chat prompt's own skip button.
+        SendOutcome outcome = whatsAppClient.sendTemplateWithButtons(phone, T_PIN_REQUEST, params, List.of("pin_skip"));
+        return outcome == SendOutcome.SENT ? outcome : whatsAppClient.sendTemplate(phone, T_PIN_REQUEST, params);
     }
 
     /** Admin added account credit. Free-form in-window, else the account_credit_added template. */

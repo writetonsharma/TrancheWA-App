@@ -75,6 +75,10 @@ public class AdminService {
     private final JdbcTemplate jdbcTemplate;
     private final EntityManagerFactory entityManagerFactory;
     private final PlatformTransactionManager transactionManager;
+    private final com.tranche.bakery.receipt.ReceiptPdfService receiptPdfService;
+
+    private static final Set<OrderStatus> RECEIPT_STATUSES = EnumSet.of(OrderStatus.CONFIRMED,
+            OrderStatus.IN_BAKING, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.COMPLETED);
 
     private static final DateTimeFormatter ADMIN_DATE_FMT = DateTimeFormatter.ofPattern("EEE, d MMM");
 
@@ -628,6 +632,16 @@ public class AdminService {
                 .orElse(null);
     }
 
+    /** Rebuilds the customer's receipt from the saved order; commercial and subscription orders have their own. */
+    @Transactional(readOnly = true)
+    public byte[] receiptPdf(@NonNull Long orderId) {
+        return orderRepository.findById(orderId)
+                .filter(o -> RECEIPT_STATUSES.contains(o.getStatus()) && o.getSubscriptionId() == null
+                        && o.getSource() != com.tranche.bakery.order.OrderSource.COMMERCIAL)
+                .map(o -> receiptPdfService.build(o))
+                .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public List<AdminOrderView> searchOrders(String query) {
         if (query == null || query.isBlank()) return List.of();
@@ -739,6 +753,12 @@ public class AdminService {
                 aggregation.computeIfAbsent(name, k -> new int[]{0, 0});
                 aggregation.get(name)[0] += item.getQuantity();
                 aggregation.get(name)[1] += 1;
+            }
+            // The free roll is not an order line, but it still has to be baked.
+            if (order.getGiftLabel() != null && !order.getGiftLabel().isBlank()) {
+                int[] gift = aggregation.computeIfAbsent(order.getGiftLabel().trim() + " (free gift)", k -> new int[]{0, 0});
+                gift[0] += 1;
+                gift[1] += 1;
             }
         }
 
