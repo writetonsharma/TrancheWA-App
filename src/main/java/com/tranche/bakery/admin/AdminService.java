@@ -372,8 +372,7 @@ public class AdminService {
         if (binding == null || !stateAllows || !"RAZORPAY".equals(payment.getProvider())
             || (!live && !(settled && samePayment && savedLink))
             || !active || order.isCutoffCancelled() || !validMoney || !validIds || conflictingPayment
-            || (webhook ? !signedBinding : !savedLink) || (!savedLink && !canBind)
-            || (order.getCreditApplied() != null && order.getCreditApplied().signum() != 0)) {
+            || (webhook ? !signedBinding : !savedLink) || (!savedLink && !canBind)) {
             holdWebPayment(order, payment,
                     "WEB payment failed attempt, deadline, amount, currency or provider binding checks", effects);
             return;
@@ -400,6 +399,7 @@ public class AdminService {
                 update web_carts set version=version+1, lines='[]'::jsonb, delivery_date=null, updated_at=now()
                 where customer_id=? and version=(select cart_version from web_checkout_attempts where id=?)
                 """, order.getCustomer().getId(), binding.id());
+        consumeCredit(order);
         paymentsCaptured(order, payment, effects);
     }
 
@@ -465,7 +465,6 @@ public class AdminService {
 
     // Deduct the credit this order used from the customer's running balance (once, on first confirm).
     private void consumeCredit(Order order) {
-        if (order.getChannel() == OrderChannel.WEB) return;
         java.math.BigDecimal applied = order.getCreditApplied();
         if (applied == null || applied.signum() <= 0) return;
         Customer c = order.getCustomer();

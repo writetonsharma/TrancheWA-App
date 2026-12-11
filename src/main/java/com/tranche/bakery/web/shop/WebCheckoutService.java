@@ -177,8 +177,6 @@ public class WebCheckoutService {
             quote = priced.quote();
             promoCode = priced.promoCode(); // Null here changes the quote hash, so acceptance fails below.
         }
-        if (positive(customer.getCreditBalance()) || positive(quote.creditApplied()))
-            throw conflict("CREDIT_SUPPORT_REQUIRED", "Contact the bakery to use or review account credit.");
         if (quote.totalAmount() == null || quote.totalAmount().signum() <= 0)
             throw conflict("ZERO_PAYABLE_SUPPORT_REQUIRED", "This basket needs support review before ordering.");
         if (!razorpay.isGatewayMode() || !razorpay.isConfigured() || !razorpay.webhookConfigured())
@@ -524,7 +522,6 @@ public class WebCheckoutService {
         var fields = body.fieldNames();
         while (fields.hasNext()) if (!allowed.contains(fields.next())) throw invalid();
     }
-    private static boolean positive(BigDecimal value) { return value != null && value.signum() > 0; }
     private String token() {
         byte[] bytes = new byte[32]; random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

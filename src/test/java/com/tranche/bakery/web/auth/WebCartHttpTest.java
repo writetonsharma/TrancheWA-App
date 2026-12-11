@@ -295,7 +295,9 @@ class WebCartHttpTest {
         assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId()))
                 .isEqualByComparingTo("70");
         jdbc.update("UPDATE customers SET credit_balance=1000 WHERE id=?", owner.customerId());
-        assertThat(json(call("GET", "/api/cart", null, owner, false), 200).path("quote").path("totalAmount").decimalValue()).isZero();
+        var covered = json(call("GET", "/api/cart", null, owner, false), 200).path("quote");
+        assertThat(covered.path("totalAmount").decimalValue()).isEqualByComparingTo("1");
+        assertThat(covered.path("creditApplied").decimalValue()).isEqualByComparingTo("99");
         json(call("POST", "/api/checkout", "{}", owner, true), 400);
     }
 

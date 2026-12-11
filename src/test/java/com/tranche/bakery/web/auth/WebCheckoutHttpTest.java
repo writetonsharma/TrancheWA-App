@@ -718,29 +718,43 @@ class WebCheckoutHttpTest {
         onlyOneProviderCall();
     }
 
-    @Test void creditGatingPreservesQuoteAndNeverConsumesCreditIncludingZeroTotal() throws Exception {
-        jdbc.update("UPDATE customers SET pricing_override=100,free_delivery=true,credit_balance=70 WHERE id=?", owner.customerId());
+    @Test void creditIsAppliedByDefaultLeavesOneRupeeAndIsUsedOnlyWhenPaid() throws Exception {
+        jdbc.update("UPDATE customers SET pricing_override=100,free_delivery=true,credit_balance=1000 WHERE id=?", owner.customerId());
         cart(owner, 0, 1);
+        var covered = prepare(owner, 1);
+        assertThat(covered.path("quote").path("creditApplied").decimalValue()).isEqualByComparingTo("99");
+        assertThat(covered.path("quote").path("totalAmount").decimalValue()).isEqualByComparingTo("1");
+
+        jdbc.update("UPDATE customers SET credit_balance=70 WHERE id=?", owner.customerId());
         var prepared = prepare(owner, 1);
         assertThat(prepared.path("quote").path("creditApplied").decimalValue()).isEqualByComparingTo("70");
         assertThat(prepared.path("quote").path("totalAmount").decimalValue()).isEqualByComparingTo("30");
-        error(call("POST", "/api/checkout", request(prepared, key()).toString(), owner, true), 409, "CREDIT_SUPPORT_REQUIRED");
-        assertThat(json(call("GET", "/api/cart", null, owner, false), 200).path("quote")).isEqualTo(prepared.path("quote"));
-        assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId())).isEqualByComparingTo("70");
-        jdbc.update("UPDATE customers SET credit_balance=1000 WHERE id=?", owner.customerId());
-        var zero = prepare(owner, 1);
-        assertThat(zero.path("quote").path("totalAmount").decimalValue()).isZero();
-        error(call("POST", "/api/checkout", request(zero, key()).toString(), owner, true), 409, "CREDIT_SUPPORT_REQUIRED");
-        assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId())).isEqualByComparingTo("1000");
-        noAcceptance(owner);
+        var accepted = checkout(owner, request(prepared, key()));
+        String id = accepted.path("id").asText();
+        assertThat(accepted.path("status").asText()).isEqualTo("PAYABLE");
+        assertThat(jdbc.queryForObject("SELECT credit_applied FROM orders WHERE id=?", BigDecimal.class, orderId(id)))
+                .isEqualByComparingTo("70");
+        assertThat(jdbc.queryForObject("SELECT amount FROM payments WHERE order_id=?", BigDecimal.class, orderId(id)))
+                .isEqualByComparingTo("30");
+        assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId()))
+                .as("credit is only used once the order is paid").isEqualByComparingTo("70");
+
+        String link = jdbc.queryForObject("SELECT provider_link_id FROM web_checkout_attempts WHERE id=?", String.class, id);
+        admin.confirmGatewayPayment(orderId(id), "pay_with_credit", link, new BigDecimal("30.00"), id, "web_" + id, "INR");
+        assertThat(status(owner, id).path("status").asText()).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId()))
+                .isEqualByComparingTo("0");
+        admin.confirmGatewayPayment(orderId(id), "pay_with_credit", link, new BigDecimal("30.00"), id, "web_" + id, "INR");
+        assertThat(jdbc.queryForObject("SELECT credit_balance FROM customers WHERE id=?", BigDecimal.class, owner.customerId()))
+                .as("a webhook retry never takes credit twice").isEqualByComparingTo("0");
     }
 
-    @Test void positiveUnusedCreditStillRequiresSupport() throws Exception {
+    @Test void unusedCreditDoesNotBlockButAZeroTotalStillNeedsSupport() throws Exception {
         jdbc.update("UPDATE customers SET pricing_override=0,free_delivery=true,credit_balance=10 WHERE id=?", owner.customerId());
         cart(owner, 0, 1);
         var prepared = prepare(owner, 1);
         assertThat(prepared.path("quote").path("creditApplied").decimalValue()).isZero();
-        error(call("POST", "/api/checkout", request(prepared, key()).toString(), owner, true), 409, "CREDIT_SUPPORT_REQUIRED");
+        error(call("POST", "/api/checkout", request(prepared, key()).toString(), owner, true), 409, "ZERO_PAYABLE_SUPPORT_REQUIRED");
         noAcceptance(owner);
     }
 

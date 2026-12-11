@@ -48,6 +48,7 @@ public class CustomerNotifier {
     static final String T_SUB_RENEWAL = "subscription_renewal";
     static final String T_PAYMENT_LINK = "order_payment_link";
     static final String T_INVOICE = "commercial_invoice";
+    static final String T_CREDIT_ADDED = "account_credit_added";
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM");
 
@@ -311,6 +312,26 @@ public class CustomerNotifier {
                 whatsAppClient.sendTemplate(phone, T_SUB_RENEWAL, List.of(firstName(customer.getName()), day));
             }
         }
+    }
+
+    /** Admin added account credit. Free-form in-window, else the account_credit_added template. */
+    public SendOutcome creditAdded(Customer customer, java.math.BigDecimal added, java.math.BigDecimal balance) {
+        if (customer == null || customer.getPhone() == null || customer.getPhone().isBlank()) return SendOutcome.FAILED;
+        String amount = rupees(added), total = rupees(balance);
+        if (withinWindow(customer)) {
+            return whatsAppClient.sendText(customer.getPhone(), "Hi " + firstName(customer.getName()) + ", we've added *\u20b9"
+                    + amount + "* to your Tranch\u00e9 account as credit. Your credit balance is now *\u20b9" + total + "*.\n\n"
+                    + "It will be taken off your next order automatically when you check out at "
+                    + "https://www.tranchebakery.in/breads.html");
+        }
+        return whatsAppClient.sendTemplate(customer.getPhone(), T_CREDIT_ADDED,
+                List.of(firstName(customer.getName()), amount, total));
+    }
+
+    private static String rupees(java.math.BigDecimal value) {
+        return value.stripTrailingZeros().scale() <= 0
+                ? value.setScale(0, java.math.RoundingMode.UNNECESSARY).toPlainString()
+                : value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 
     private String phone(Order order) {

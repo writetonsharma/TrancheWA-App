@@ -209,4 +209,28 @@ class CustomerNotifierTest {
         verify(client).sendText(eq("9199"), contains("Message the bakery at https://wa.me/918796770308"));
         verify(client, never()).sendTemplate(any(), any(), any());
     }
+
+    @Test
+    void creditAdded_outOfWindow_sendsTemplateWithAmountAndBalance() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        Customer customer = order("Naveen Sharma", "9199", "TRB-1", OUT_OF_WINDOW).getCustomer();
+
+        new CustomerNotifier(client, mock(ReceiptService.class))
+                .creditAdded(customer, new java.math.BigDecimal("65"), new java.math.BigDecimal("102.50"));
+
+        verify(client).sendTemplate("9199", "account_credit_added", List.of("Naveen", "65", "102.50"));
+        verify(client, never()).sendText(any(), any());
+    }
+
+    @Test
+    void creditAdded_inWindow_sendsFreeForm() {
+        WhatsAppClient client = mock(WhatsAppClient.class);
+        Customer customer = order("Naveen", "9199", "TRB-1", IN_WINDOW).getCustomer();
+
+        new CustomerNotifier(client, mock(ReceiptService.class))
+                .creditAdded(customer, new java.math.BigDecimal("65.00"), new java.math.BigDecimal("65.00"));
+
+        verify(client).sendText(eq("9199"), contains("added *\u20b965* to your Tranch\u00e9 account"));
+        verify(client, never()).sendTemplate(any(), any(), any());
+    }
 }

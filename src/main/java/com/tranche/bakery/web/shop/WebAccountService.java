@@ -68,7 +68,9 @@ public class WebAccountService {
         this.capacity = capacity; this.defaults = defaults; this.tx = new TransactionTemplate(Objects.requireNonNull(manager));
     }
 
-    public record Profile(long version, String name, String address, String deliveryPreference, String loafPreference) { }
+    // creditBalance is output-only; profile input never carries it.
+    public record Profile(long version, String name, String address, String deliveryPreference, String loafPreference,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal creditBalance) { }
     public record Location(BigDecimal latitude, BigDecimal longitude) { }
     private record Preferences(String delivery, String loaf) { }
     public record Fulfillment(String name, String address, String deliveryPreference, String loafPreference) { }
@@ -90,9 +92,10 @@ public class WebAccountService {
         return Objects.requireNonNull(tx.execute(status -> {
             var customer = carts.requireCustomer(request);
             var saved = jdbc.queryForObject("""
-                    SELECT profile_version,name,delivery_address,delivery_preference,loaf_preference
+                    SELECT profile_version,name,delivery_address,delivery_preference,loaf_preference,credit_balance
                     FROM customers WHERE id=?
-                    """, (rs, row) -> new Profile(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+                    """, (rs, row) -> new Profile(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                            rs.getBigDecimal(6)),
                     customer.getId());
             String delivery = saved.deliveryPreference(), loaf = saved.loafPreference();
             if (delivery == null || loaf == null) {
@@ -111,7 +114,7 @@ public class WebAccountService {
                 if (loaf == null) loaf = previous.loaf();
             }
             return new Profile(saved.version(), suggestion(saved.name(), 1, 100), suggestion(saved.address(), 10, 2000),
-                    delivery == null ? "" : delivery, loaf == null ? "" : loaf);
+                    delivery == null ? "" : delivery, loaf == null ? "" : loaf, credit(saved.creditBalance()));
         }));
     }
 
@@ -136,8 +139,13 @@ public class WebAccountService {
                     input.deliveryPreference(), input.loafPreference()))
                 throw new StorefrontProblemException(HttpStatus.CONFLICT, "PROFILE_CONFLICT",
                     "The profile changed. Reload it before saving your edits.");
-            return new Profile(input.version() + 1, input.name(), input.address(), input.deliveryPreference(), input.loafPreference());
+            return new Profile(input.version() + 1, input.name(), input.address(), input.deliveryPreference(),
+                    input.loafPreference(), credit(customer.getCreditBalance()));
         }));
+    }
+
+    private static BigDecimal credit(BigDecimal balance) {
+        return balance == null || balance.signum() < 0 ? BigDecimal.ZERO : balance;
     }
 
     public History orders(HttpServletRequest request) {
@@ -234,7 +242,7 @@ public class WebAccountService {
         String name = bounded(body, "name", 1, 100), address = bounded(body, "address", 10, 2000);
         String delivery = text(body, "deliveryPreference"), loaf = text(body, "loafPreference");
         if (!Set.of("GATE", "DOOR", "IN_PERSON").contains(delivery) || !Set.of("SLICED", "WHOLE").contains(loaf)) throw invalid();
-        return new Profile(version.longValue(), name, address, delivery, loaf);
+        return new Profile(version.longValue(), name, address, delivery, loaf, null);
     }
 
     private static String bounded(JsonNode body, String field, int min, int max) {

@@ -202,7 +202,8 @@ class WebAccountHttpTest {
 
     @Test void unsetProfileIsExactEmptyStringsAndGetDoesNotCreateDefaults() throws Exception {
         var empty = call(get("/api/account/profile"), owner, false, 200);
-        fields(empty, "version", "name", "address", "deliveryPreference", "loafPreference");
+        fields(empty, "version", "name", "address", "deliveryPreference", "loafPreference", "creditBalance");
+        assertThat(empty.path("creditBalance").decimalValue()).isZero();
         assertThat(empty.path("version").asLong()).isZero();
         for (String field : List.of("name", "address", "deliveryPreference", "loafPreference"))
             assertThat(empty.path(field).asText()).isEmpty();
@@ -233,7 +234,7 @@ class WebAccountHttpTest {
             jdbc.update("UPDATE customers SET name=?,delivery_address=? WHERE id=?", legacy[0], legacy[1], owner.customerId());
             var shared = jdbc.queryForMap("SELECT name,delivery_address FROM customers WHERE id=?", owner.customerId());
             var suggestions = call(get("/api/account/profile"), owner, false, 200);
-            fields(suggestions, "version", "name", "address", "deliveryPreference", "loafPreference");
+            fields(suggestions, "version", "name", "address", "deliveryPreference", "loafPreference", "creditBalance");
             assertThat(suggestions.path("version").asLong()).isZero();
             assertThat(suggestions.path("name").asText()).isEqualTo(legacy[2]);
             assertThat(suggestions.path("address").asText()).isEqualTo(legacy[3]);
@@ -247,6 +248,7 @@ class WebAccountHttpTest {
             assertThat(profileVersion()).isZero();
             // Fill omitted fields and preferences by explicit consent; GET itself never saved.
             var edits = (ObjectNode) suggestions.deepCopy();
+            edits.remove("creditBalance"); // Read-only; the client never sends it back.
             if (edits.path("name").asText().isEmpty()) edits.put("name", "Edited Name");
             if (edits.path("address").asText().isEmpty()) edits.put("address", ADDRESS);
             edits.put("deliveryPreference", "GATE").put("loafPreference", "WHOLE");
@@ -271,7 +273,7 @@ class WebAccountHttpTest {
         var before = detail(accepted, owner);
         var order = jdbc.queryForMap("SELECT * FROM orders WHERE id=?", accepted.orderId());
         var saved = save(profile(0), owner, 200);
-        fields(saved, "version", "name", "address", "deliveryPreference", "loafPreference");
+        fields(saved, "version", "name", "address", "deliveryPreference", "loafPreference", "creditBalance");
         assertThat(saved.path("version").asLong()).isEqualTo(1);
         assertThat(saved.path("name").asText()).isEqualTo("Website Name");
         assertThat(saved.path("address").asText()).isEqualTo(ADDRESS);
@@ -752,7 +754,7 @@ class WebAccountHttpTest {
         shared.remove("last_web_activity_at"); // Normal authentication activity is intentionally updated.
         var order = jdbc.queryForMap("SELECT * FROM orders WHERE id=?", previous.orderId());
         var suggestions = call(get("/api/account/profile"), owner, false, 200);
-        fields(suggestions, "version", "name", "address", "deliveryPreference", "loafPreference");
+        fields(suggestions, "version", "name", "address", "deliveryPreference", "loafPreference", "creditBalance");
         assertThat(suggestions.path("deliveryPreference").asText()).isEqualTo("IN_PERSON");
         assertThat(suggestions.path("loafPreference").asText()).isEqualTo("SLICED");
         var location = call(get("/api/account/location"), owner, false, 200);

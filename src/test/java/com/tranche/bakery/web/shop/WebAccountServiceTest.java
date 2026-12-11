@@ -45,11 +45,12 @@ class WebAccountServiceTest {
             when(carts.requireCustomer(request)).thenReturn(customer);
             when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
             when(jdbc.queryForObject(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L)))
-                    .thenReturn(new WebAccountService.Profile(0, legacy[0], legacy[1], null, null));
+                    .thenReturn(new WebAccountService.Profile(0, legacy[0], legacy[1], null, null, new java.math.BigDecimal("65.00")));
             var service = new WebAccountService(jdbc, new ObjectMapper(), carts,
                     mock(WebCheckoutService.class), mock(CapacityLock.class), mock(CustomerDefaults.class), manager);
 
-            assertThat(service.profile(request)).isEqualTo(new WebAccountService.Profile(0, legacy[2], legacy[3], "", ""));
+            assertThat(service.profile(request)).isEqualTo(
+                    new WebAccountService.Profile(0, legacy[2], legacy[3], "", "", new java.math.BigDecimal("65.00")));
             assertThat(customer.getName()).isEqualTo(legacy[0]);
             assertThat(customer.getDeliveryAddress()).isEqualTo(legacy[1]);
             verify(jdbc).queryForObject(anyString(), ArgumentMatchers.<RowMapper<WebAccountService.Profile>>any(), eq(7L));

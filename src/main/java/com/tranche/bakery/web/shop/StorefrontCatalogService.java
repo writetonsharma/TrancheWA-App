@@ -187,9 +187,16 @@ public class StorefrontCatalogService {
                 new DeliveryRules.CartFlags(false, false, itemCount, friendsAndFamily, quickCount))) {
             problems.add(new StorefrontDtos.Problem("FULLY_BOOKED", "This delivery date is fully booked."));
         }
+        // Online orders always go through Razorpay, so credit leaves at least 1 rupee to pay; the rest stays on account.
+        BigDecimal credit = price.creditApplied(), total = price.totalAmount();
+        if (credit.signum() > 0) {
+            BigDecimal gross = total.add(credit);
+            credit = credit.min(gross.subtract(BigDecimal.ONE).max(BigDecimal.ZERO));
+            total = gross.subtract(credit);
+        }
         return new CodeQuote(new StorefrontDtos.Quote(List.copyOf(lines), price.listSubtotal(), price.discountAmount(),
                 price.discountLabel(), price.batchDiscountAmount(), price.batchDiscountLabel(),
-                price.deliveryCharge(), price.giftLabel(), price.creditApplied(), price.totalAmount(),
+                price.deliveryCharge(), price.giftLabel(), credit, total,
                 itemCount, date, problems.isEmpty(), List.copyOf(problems)), price.promoCode());
     }
 

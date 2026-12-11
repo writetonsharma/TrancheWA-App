@@ -205,7 +205,7 @@ class StorefrontQuoteTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"25,175,25", "9999,0,200"})
+    @CsvSource({"25,175,25"})
     void authenticatedFreeDeliveryAndCreditAreClampedAndNotConsumed(String credit, String total, String applied)
             throws Exception {
         Customer customer = customer();
@@ -217,6 +217,17 @@ class StorefrontQuoteTest {
         assertMoney(quote.totalAmount(), total);
         assertMoney(customer.getCreditBalance(), credit);
         assertMatchesOrder(quote, customer, 2);
+    }
+
+    @Test
+    void websiteCreditAlwaysLeavesOneRupeeToPayOnline() throws Exception {
+        Customer customer = customer();
+        customer.setFreeDelivery(true);
+        customer.setCreditBalance(new BigDecimal("9999"));
+        StorefrontDtos.Quote quote = quote(2, customer, future(DayOfWeek.FRIDAY));
+        assertMoney(quote.creditApplied(), "199");
+        assertMoney(quote.totalAmount(), "1");
+        assertMoney(customer.getCreditBalance(), "9999");
     }
 
     @Test

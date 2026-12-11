@@ -3,6 +3,8 @@ package com.tranche.bakery.admin;
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
 import com.tranche.bakery.customer.PhoneNumbers;
+import com.tranche.bakery.whatsapp.CustomerNotifier;
+import com.tranche.bakery.whatsapp.SendOutcome;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -17,6 +19,7 @@ import java.util.List;
 public class AdminCustomersController {
 
     private final CustomerRepository customerRepository;
+    private final CustomerNotifier customerNotifier;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, Model model) {
@@ -83,6 +86,7 @@ public class AdminCustomersController {
     @PostMapping("/{id}/credit")
     public String adjustCredit(@PathVariable Long id,
                                @RequestParam String amount,
+                               @RequestParam(defaultValue = "false") boolean notify,
                                RedirectAttributes redirectAttributes) {
         Customer customer = customerRepository.findById(id).orElse(null);
         if (customer == null) {
@@ -102,7 +106,13 @@ public class AdminCustomersController {
         if (newBal.signum() < 0) newBal = java.math.BigDecimal.ZERO;
         customer.setCreditBalance(newBal);
         customerRepository.save(customer);
-        redirectAttributes.addFlashAttribute("flash", "Credit updated. New balance: ₹" + newBal + ".");
+        String message = "Credit updated. New balance: \u20b9" + newBal + ".";
+        if (notify && delta.signum() > 0) {
+            SendOutcome outcome = customerNotifier.creditAdded(customer, delta, newBal);
+            message += outcome == SendOutcome.SENT ? " The customer was told on WhatsApp."
+                    : " The WhatsApp message could not be sent (" + outcome + ").";
+        }
+        redirectAttributes.addFlashAttribute("flash", message);
         return "redirect:/admin/customers/" + id;
     }
 

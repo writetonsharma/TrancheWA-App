@@ -236,14 +236,15 @@ class WebWebhookSafetyTest extends FlowScenarioBase {
     }
 
     @Test
-    void invalidWebCreditSnapshotIsNotConsumedOrCaptured() throws Exception {
+    void webCreditIsTakenOnceWhenTheOrderIsPaid() throws Exception {
         Order order = attempt("CREATING", null);
         order.setCreditApplied(new BigDecimal("10"));
         orderRepository.save(order);
         post(body(order, "40000", "INR", "attempt", "reference", "plink_valid", "pay_valid"));
-        review(order);
+        assertThat(reload(order).getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        post(body(order, "40000", "INR", "attempt", "reference", "plink_valid", "pay_valid"));
         assertThat(customerRepository.findById(Objects.requireNonNull(customer.getId())).orElseThrow().getCreditBalance())
-                .isEqualByComparingTo("50");
+                .isEqualByComparingTo("40");
     }
 
     private Order attempt(String state, String link) {
