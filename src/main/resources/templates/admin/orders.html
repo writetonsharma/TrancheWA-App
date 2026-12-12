@@ -124,6 +124,7 @@
               <td>
                 <a th:if="${v.mapsUrl != null}" th:href="${v.mapsUrl}" target="_blank" class="btn btn-sm btn-outline-primary">Maps</a>
                 <span th:unless="${v.mapsUrl != null}" class="text-muted">—</span>
+                <div><small class="text-muted" th:text="${v.order.deliveryAddress ?: v.order.customer.deliveryAddress ?: ''}"></small></div>
               </td>
               <td class="text-nowrap">
                 <form th:if="${v.order.status.name() == 'PAYMENT_SCREENSHOT_RECEIVED' or v.order.status.name() == 'PAYMENT_REVIEW_REQUIRED'}"

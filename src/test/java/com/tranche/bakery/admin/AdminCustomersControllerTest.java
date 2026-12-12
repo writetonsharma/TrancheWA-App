@@ -62,7 +62,7 @@ class AdminCustomersControllerTest {
         c.setPhone("919810000003");
         c = customerRepository.save(c);
 
-        controller.update(c.getId(), "Typo Fix", "98100 00004", null, null, new RedirectAttributesModelMap());
+        controller.update(c.getId(), "Typo Fix", "98100 00004", null, null, null, null, false, new RedirectAttributesModelMap());
 
         assertThat(customerRepository.findById(c.getId()).orElseThrow().getPhone()).isEqualTo("919810000004");
     }

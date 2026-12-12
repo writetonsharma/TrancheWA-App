@@ -62,7 +62,15 @@
               <div class="form-text">Same address the customer sees and edits on the website.</div>
             </div>
             <div class="mb-3">
-              <label class="form-label fw-semibold">Map pin (from WhatsApp)</label>
+              <label class="form-label fw-semibold">Map pin</label>
+              <div class="row g-2 mb-2">
+                <div class="col-sm-6">
+                  <input type="text" name="locationLat" class="form-control" th:value="${customer.locationLat}" placeholder="Latitude, e.g. 28.453417">
+                </div>
+                <div class="col-sm-6">
+                  <input type="text" name="locationLng" class="form-control" th:value="${customer.locationLng}" placeholder="Longitude, e.g. 77.040861">
+                </div>
+              </div>
               <div class="d-flex flex-wrap gap-2 align-items-center">
                 <a th:if="${pinUrl != null}" th:href="${pinUrl}" target="_blank" class="btn btn-sm btn-outline-primary">Open in Maps</a>
                 <span th:if="${pinUrl == null}" class="text-muted">No pin saved</span>
@@ -70,7 +78,11 @@
                         th:text="${pinUrl != null} ? 'Ask for a new pin on WhatsApp' : 'Ask for their pin on WhatsApp'"
                         onclick="return confirm('Send the customer a WhatsApp message asking them to share their delivery location?')">Ask for their pin on WhatsApp</button>
               </div>
-              <div class="form-text">The location they share on the bot number replaces the pin on file.</div>
+              <div class="form-text">Decimal numbers from Google Maps (you can paste the "lat, lng" pair into one box). Leave both blank to clear. A location they share on WhatsApp replaces the pin on file.</div>
+              <div class="form-check mt-2">
+                <input type="checkbox" name="applyToUpcoming" value="true" id="applyToUpcoming" class="form-check-input" checked>
+                <label for="applyToUpcoming" class="form-check-label">Also update their upcoming orders to this address</label>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary">Save Changes</button>
           </form>

@@ -1,8 +1,13 @@
 package com.tranche.bakery.admin;
 
+import com.tranche.bakery.customer.Addresses;
 import com.tranche.bakery.customer.Customer;
 import com.tranche.bakery.customer.CustomerRepository;
 import com.tranche.bakery.customer.PhoneNumbers;
+import com.tranche.bakery.order.DeliveryRules;
+import com.tranche.bakery.order.FulfillmentType;
+import com.tranche.bakery.order.Order;
+import com.tranche.bakery.order.OrderRepository;
 import com.tranche.bakery.whatsapp.CustomerNotifier;
 import com.tranche.bakery.whatsapp.SendOutcome;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +16,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 
 @Controller
@@ -18,7 +26,10 @@ import java.util.List;
 @RequestMapping("/admin/customers")
 public class AdminCustomersController {
 
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+
     private final CustomerRepository customerRepository;
+    private final OrderRepository orderRepository;
     private final CustomerNotifier customerNotifier;
     private final PinRequestService pinRequests;
 
@@ -53,11 +64,27 @@ public class AdminCustomersController {
                          @RequestParam(required = false) String phone,
                          @RequestParam(required = false) String deliveryArea,
                          @RequestParam(required = false) String deliveryAddress,
+                         @RequestParam(required = false) String locationLat,
+                         @RequestParam(required = false) String locationLng,
+                         @RequestParam(defaultValue = "false") boolean applyToUpcoming,
                          RedirectAttributes redirectAttributes) {
         Customer customer = customerRepository.findById(id).orElse(null);
         if (customer == null) {
             redirectAttributes.addFlashAttribute("error", "Customer not found.");
             return "redirect:/admin/customers";
+        }
+        String cleanName = blankToNull(name), cleanArea = blankToNull(deliveryArea);
+        if ((cleanName != null && cleanName.length() > 100) || (cleanArea != null && cleanArea.length() > 100)) {
+            redirectAttributes.addFlashAttribute("error",
+                    "Name and delivery area must be 100 characters or fewer. Nothing was saved.");
+            return "redirect:/admin/customers/" + id;
+        }
+        java.math.BigDecimal[] pin;
+        try {
+            pin = MapPin.parse(locationLat, locationLng);
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/admin/customers/" + id;
         }
 
         // Phone is the WhatsApp identity key. Only accept a change to a number not already
@@ -73,13 +100,47 @@ public class AdminCustomersController {
             customer.setPhone(newPhone);
         }
 
-        customer.setName(blankToNull(name));
-        customer.setDeliveryArea(blankToNull(deliveryArea));
+        customer.setName(cleanName);
+        customer.setDeliveryArea(cleanArea);
         customer.setDeliveryAddress(blankToNull(deliveryAddress));
+        if (locationLat != null || locationLng != null) {
+            customer.setLocationLat(pin[0]);
+            customer.setLocationLng(pin[1]);
+        }
         customerRepository.save(customer);
 
-        redirectAttributes.addFlashAttribute("flash", "Customer details updated.");
+        String message = "Customer details updated.";
+        if (applyToUpcoming && pin[0] != null) {
+            message += applyPinToUpcomingOrders(customer);
+        }
+        redirectAttributes.addFlashAttribute("flash", message);
         return "redirect:/admin/customers/" + id;
+    }
+
+    // Only orders going to the saved address get the pin; one bound elsewhere keeps its own.
+    private String applyPinToUpcomingOrders(Customer customer) {
+        List<Order> applied = new ArrayList<>();
+        int otherAddress = 0;
+        for (Order order : orderRepository.findAllByCustomerIdAndStatusInAndDeliveryDateGreaterThanEqual(
+                customer.getId(), DeliveryRules.capacityStatuses(), LocalDate.now(IST))) {
+            if (order.getFulfillmentType() == FulfillmentType.PICKUP) continue;
+            if (order.getDeliveryAddress() != null
+                    && !Addresses.same(order.getDeliveryAddress(), customer.getDeliveryAddress())) {
+                otherAddress++;
+                continue;
+            }
+            order.setLocationLat(customer.getLocationLat());
+            order.setLocationLng(customer.getLocationLng());
+            applied.add(order);
+        }
+        orderRepository.saveAll(applied);
+        String result = applied.isEmpty() ? " No upcoming orders to update."
+                : " Pin applied to " + applied.size() + " upcoming order" + (applied.size() == 1 ? "" : "s") + ".";
+        if (otherAddress > 0) {
+            result += " " + otherAddress + " upcoming order" + (otherAddress == 1 ? " goes" : "s go")
+                    + " to a different address and kept its own pin.";
+        }
+        return result;
     }
 
     // Adjust account credit: positive amount adds (e.g. an overpayment), negative removes (e.g. a

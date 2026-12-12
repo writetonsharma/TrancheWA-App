@@ -69,6 +69,9 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     List<Order> findAllByCustomerIdAndStatusInAndDeliveryDateGreaterThanEqualAndLocationLatIsNullOrderByDeliveryDateAsc(
             Long customerId, Collection<OrderStatus> statuses, java.time.LocalDate from);
 
+    List<Order> findAllByCustomerIdAndStatusInAndDeliveryDateGreaterThanEqual(
+            Long customerId, Collection<OrderStatus> statuses, java.time.LocalDate from);
+
     List<Order> findAllByStatusInAndDeliveryDateBetweenOrderByDeliveryDateAsc(Collection<OrderStatus> statuses, java.time.LocalDate from, java.time.LocalDate to);
 
     List<Order> findAllByStatusInAndUpdatedAtAfterOrderByUpdatedAtDesc(Collection<OrderStatus> statuses, LocalDateTime after);

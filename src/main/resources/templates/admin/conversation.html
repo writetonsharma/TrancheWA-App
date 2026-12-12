@@ -31,6 +31,10 @@
       <span th:text="${flash}"></span>
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+      <span th:text="${error}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
 
     <div class="card">
       <!-- Customer Info Bar -->
@@ -41,60 +45,22 @@
             <small class="text-muted d-block" th:if="${thread.customer().name}" th:text="${thread.customer().phone}"></small>
           </div>
           <div class="col">
+            <small class="text-muted d-block fw-semibold">Saved details (used for new orders)</small>
             <small class="text-muted" th:if="${thread.customer().deliveryArea}">
-              📍 <span th:text="${thread.customer().deliveryArea}"></span>
+              &#x1F4CD; <span th:text="${thread.customer().deliveryArea}"></span>
             </small>
             <small class="text-muted d-block" th:if="${thread.customer().deliveryAddress}" th:text="${thread.customer().deliveryAddress}"></small>
           </div>
           <div class="col-auto" th:if="${thread.customer().locationLat != null and thread.customer().locationLng != null}">
             <a th:href="'https://maps.google.com/?q=' + ${thread.customer().locationLat} + ',' + ${thread.customer().locationLng}"
-               target="_blank" class="btn btn-sm btn-outline-primary">📍 Open in Maps</a>
+               target="_blank" class="btn btn-sm btn-outline-primary">&#x1F4CD; Open in Maps</a>
           </div>
           <div class="col-auto" th:unless="${thread.customer().locationLat != null and thread.customer().locationLng != null}">
-            <span class="badge bg-warning text-dark">📍 No map pin — add via Edit details</span>
+            <span class="badge bg-warning text-dark">&#x1F4CD; No map pin &mdash; add via Edit details</span>
           </div>
-        </div>
-      </div>
-      <!-- Edit customer details (admin correction for one-off cases) -->
-      <div class="card-header bg-white border-bottom py-2">
-        <button class="btn btn-sm btn-outline-secondary" type="button"
-                data-bs-toggle="collapse" data-bs-target="#editDetails">
-          &#9998; Edit details
-        </button>
-        <div class="collapse mt-3" id="editDetails">
-          <form th:action="@{/admin/conversation/{phone}/update-details(phone=${thread.customer().phone})}" method="post">
-            <div class="row g-2">
-              <div class="col-md-6">
-                <label class="form-label mb-1 small">Name</label>
-                <input type="text" name="name" class="form-control form-control-sm"
-                       th:value="${thread.customer().name}">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label mb-1 small">Pincode / Area</label>
-                <input type="text" name="deliveryArea" class="form-control form-control-sm"
-                       th:value="${thread.customer().deliveryArea}">
-              </div>
-              <div class="col-12">
-                <label class="form-label mb-1 small">Delivery address</label>
-                <textarea name="deliveryAddress" rows="2"
-                          class="form-control form-control-sm" th:text="${thread.customer().deliveryAddress}"></textarea>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label mb-1 small">Location latitude</label>
-                <input type="text" name="locationLat" class="form-control form-control-sm"
-                       th:value="${thread.customer().locationLat}">
-              </div>
-              <div class="col-md-6">
-                <label class="form-label mb-1 small">Location longitude</label>
-                <input type="text" name="locationLng" class="form-control form-control-sm"
-                       th:value="${thread.customer().locationLng}">
-              </div>
-            </div>
-            <div class="mt-2 d-flex align-items-center gap-2">
-              <button type="submit" class="btn btn-sm btn-primary">Save details</button>
-              <small class="text-muted">Leave a field blank to clear it.</small>
-            </div>
-          </form>
+          <div class="col-auto">
+            <a th:href="@{/admin/customers/{id}(id=${thread.customer().id})}" class="btn btn-sm btn-outline-secondary">&#9998; Edit details</a>
+          </div>
         </div>
       </div>
       <div class="card-header bg-white border-bottom py-2">

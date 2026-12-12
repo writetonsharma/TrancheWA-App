@@ -513,20 +513,6 @@ public class AdminService {
         log.info("Admin sent message to {}", phone);
     }
 
-    @Transactional
-    public void updateCustomerDetails(String phone, String name, String deliveryArea,
-                                      String deliveryAddress, String locationLat, String locationLng) {
-        customerRepository.findByPhone(phone).ifPresent(customer -> {
-            customer.setName(blankToNull(name));
-            customer.setDeliveryArea(blankToNull(deliveryArea));
-            customer.setDeliveryAddress(blankToNull(deliveryAddress));
-            customer.setLocationLat(parseDecimal(locationLat));
-            customer.setLocationLng(parseDecimal(locationLng));
-            customerRepository.save(customer);
-            log.info("Admin updated customer details for {}", phone);
-        });
-    }
-
     public enum DateChange { UPDATED, UPDATED_MUTED, UNCHANGED, NOT_FOUND, WEB_NOT_PAID }
 
     @Transactional
@@ -555,18 +541,6 @@ public class AdminService {
         return DateChange.UPDATED;
     }
 
-    private String blankToNull(String value) {
-        return (value == null || value.isBlank()) ? null : value.trim();
-    }
-
-    private BigDecimal parseDecimal(String value) {
-        if (value == null || value.isBlank()) return null;
-        try {
-            return new BigDecimal(value.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
 
     @Transactional
     public void markInBaking(@NonNull Long orderId) {
