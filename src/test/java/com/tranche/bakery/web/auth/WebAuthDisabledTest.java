@@ -3,7 +3,9 @@ package com.tranche.bakery.web.auth;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.tranche.bakery.admin.AdminLoginGuard;
 import com.tranche.bakery.admin.SecurityConfig;
+import com.tranche.bakery.alert.TelegramNotifier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -11,8 +13,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = AuthController.class, properties = {"bakery.web.enabled=false", "admin.password=test-only"})
-@Import({WebApiSecurity.class, WebAuthSettings.class, SecurityConfig.class})
+@WebMvcTest(controllers = AuthController.class, properties = {"bakery.web.enabled=false", "admin.password=test-only-password"})
+@Import({WebApiSecurity.class, WebAuthSettings.class, SecurityConfig.class, AdminLoginGuard.class, TelegramNotifier.class})
 class WebAuthDisabledTest {
     @Autowired MockMvc mvc;
     @MockitoBean OtpService otp;

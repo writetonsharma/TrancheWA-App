@@ -626,7 +626,7 @@ class WebCheckoutHttpTest {
         assertThat(denied.path("problems").get(0).path("code").asText()).isEqualTo("CHECKOUT_NOT_FOUND");
         assertThat(call("GET", "/api/checkout/" + id, null, null, false).statusCode()).isEqualTo(401);
         var admin = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/checkout/" + id))
-                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("admin:testpass".getBytes(StandardCharsets.UTF_8)))
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("admin:test-admin-pass".getBytes(StandardCharsets.UTF_8)))
                 .header("X-Customer-Id", String.valueOf(owner.customerId())).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(admin.statusCode()).isEqualTo(401);
         assertThat(status(owner, id).toString()).doesNotContain("customerId", "orderId", "phone", ADDRESS, "plink_");

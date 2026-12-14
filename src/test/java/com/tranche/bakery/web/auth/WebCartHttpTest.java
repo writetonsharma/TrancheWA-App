@@ -326,7 +326,7 @@ class WebCartHttpTest {
     @Test void claimedCustomerAdminAndCrossOriginCannotAccessCart() throws Exception {
         var base = "http://127.0.0.1:" + port;
         var admin = http.send(HttpRequest.newBuilder(URI.create(base + "/api/cart"))
-                .header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString("admin:testpass".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString("admin:test-admin-pass".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .header("X-Customer-Id", String.valueOf(owner.customerId())).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(admin.statusCode()).isEqualTo(401);
         var evil = http.send(HttpRequest.newBuilder(URI.create(base + "/api/cart"))
@@ -375,7 +375,7 @@ class WebCartHttpTest {
                 .header("Cookie", invalid.get(0).cookies()).header("X-XSRF-TOKEN", owner.csrf())
                 .header("X-Customer-Id", String.valueOf(owner.customerId()))
                 .header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString(
-                    "admin:testpass".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                    "admin:test-admin-pass".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(path.endsWith("shopping") ? "{}" : quoteBody))
                 .build(), HttpResponse.BodyHandlers.ofString());
