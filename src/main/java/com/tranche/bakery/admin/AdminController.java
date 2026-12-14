@@ -162,8 +162,8 @@ public class AdminController {
     public String markInBaking(@PathVariable Long id,
                                 @RequestParam(required = false) String returnTo,
                                 RedirectAttributes redirectAttributes) {
-        adminService.markInBaking(id);
-        redirectAttributes.addFlashAttribute("flash", "Order marked as In Baking — customer notified.");
+        boolean notified = adminService.markInBaking(id);
+        redirectAttributes.addFlashAttribute("flash", "Order marked as In Baking" + notifiedSuffix(notified));
         return redirectTo(returnTo, "/admin");
     }
 
@@ -171,8 +171,8 @@ public class AdminController {
     public String markOutForDelivery(@PathVariable Long id,
                                      @RequestParam(required = false) String returnTo,
                                      RedirectAttributes redirectAttributes) {
-        adminService.markOutForDelivery(id);
-        redirectAttributes.addFlashAttribute("flash", "Order marked as Out for Delivery — customer notified.");
+        boolean notified = adminService.markOutForDelivery(id);
+        redirectAttributes.addFlashAttribute("flash", "Order marked as Out for Delivery" + notifiedSuffix(notified));
         return redirectTo(returnTo, "/admin");
     }
 
@@ -180,9 +180,13 @@ public class AdminController {
     public String markCompleted(@PathVariable Long id,
                                  @RequestParam(required = false) String returnTo,
                                  RedirectAttributes redirectAttributes) {
-        adminService.markCompleted(id);
-        redirectAttributes.addFlashAttribute("flash", "Order #" + id + " marked as delivered — customer notified.");
+        boolean notified = adminService.markCompleted(id);
+        redirectAttributes.addFlashAttribute("flash", "Order #" + id + " marked as delivered" + notifiedSuffix(notified));
         return redirectTo(returnTo, "/admin");
+    }
+
+    private static String notifiedSuffix(boolean notified) {
+        return notified ? " \u2014 customer notified." : " \u2014 updates are muted, so no message was sent.";
     }
 
     @PostMapping("/orders/{id}/cancel")

@@ -542,39 +542,44 @@ public class AdminService {
     }
 
 
+    /** Returns true when the customer was sent an update (false when the order is muted or missing). */
     @Transactional
-    public void markInBaking(@NonNull Long orderId) {
+    public boolean markInBaking(@NonNull Long orderId) {
         capacityLock.acquire();
-        orderRepository.findById(orderId).ifPresent(order -> {
-            order.setStatus(OrderStatus.IN_BAKING);
-            orderRepository.save(order);
-            if (order.isNotifyCustomer()) customerNotifier.orderInBaking(order);
-            log.info("Admin marked order {} as IN_BAKING", orderId);
-        });
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) return false;
+        order.setStatus(OrderStatus.IN_BAKING);
+        orderRepository.save(order);
+        log.info("Admin marked order {} as IN_BAKING", orderId);
+        if (!order.isNotifyCustomer()) return false;
+        customerNotifier.orderInBaking(order);
+        return true;
     }
 
     @Transactional
-    public void markOutForDelivery(@NonNull Long orderId) {
+    public boolean markOutForDelivery(@NonNull Long orderId) {
         capacityLock.acquire();
-        orderRepository.findById(orderId).ifPresent(order -> {
-            order.setStatus(OrderStatus.OUT_FOR_DELIVERY);
-            orderRepository.save(order);
-            if (order.isNotifyCustomer()) customerNotifier.orderOutForDelivery(order);
-            log.info("Admin marked order {} as OUT_FOR_DELIVERY", orderId);
-        });
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) return false;
+        order.setStatus(OrderStatus.OUT_FOR_DELIVERY);
+        orderRepository.save(order);
+        log.info("Admin marked order {} as OUT_FOR_DELIVERY", orderId);
+        if (!order.isNotifyCustomer()) return false;
+        customerNotifier.orderOutForDelivery(order);
+        return true;
     }
 
     @Transactional
-    public void markCompleted(@NonNull Long orderId) {
+    public boolean markCompleted(@NonNull Long orderId) {
         capacityLock.acquire();
-        orderRepository.findById(orderId).ifPresent(order -> {
-            order.setStatus(OrderStatus.COMPLETED);
-            orderRepository.save(order);
-            if (order.isNotifyCustomer()) {
-                customerNotifier.orderDelivered(order, !feedbackService.hasAnsweredDeliveryFeedback(order.getCustomer()));
-            }
-            log.info("Admin marked order {} as COMPLETED", orderId);
-        });
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) return false;
+        order.setStatus(OrderStatus.COMPLETED);
+        orderRepository.save(order);
+        log.info("Admin marked order {} as COMPLETED", orderId);
+        if (!order.isNotifyCustomer()) return false;
+        customerNotifier.orderDelivered(order, !feedbackService.hasAnsweredDeliveryFeedback(order.getCustomer()));
+        return true;
     }
 
     @Transactional
